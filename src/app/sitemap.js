@@ -48,6 +48,7 @@ export default async function sitemap() {
   return [
     { url: base,                          lastModified: now, changeFrequency: "weekly",  priority: 1.0 },
     { url: `${base}/features`,            lastModified: now, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${base}/building-owner`,      lastModified: now, changeFrequency: "monthly", priority: 0.9 },
     { url: `${base}/community`,           lastModified: now, changeFrequency: "daily",   priority: 0.9 },
     { url: `${base}/sise`,                lastModified: now, changeFrequency: "daily",   priority: 0.9 },
     { url: `${base}/tools/yield`,         lastModified: now, changeFrequency: "monthly", priority: 0.8 },

@@ -10,7 +10,7 @@ import { PLANS, PAID_PLAN_ID } from "../lib/constants";
 
 const OPTIONS = [
   { key: "upcoming", label: "납부일 하루 전 안내", sub: "그달 완납 기록이 없는 세입자에게 1회" },
-  { key: "unpaid", label: "미납 안내", sub: "납부일 다음 날 1회, 7일 지나도 미납이면 1회 더 (부분납부는 잔액으로 안내)" },
+  { key: "unpaid", label: "미납 안내", sub: "납부일 4일째에 1회(수금 확인 메일에서 미납이라고 답하면 다음 날 아침), 7일 지나도 미납이면 1회 더 (부분납부는 잔액으로 안내)" },
 ];
 
 export default function AutoAlimtalkSettings() {

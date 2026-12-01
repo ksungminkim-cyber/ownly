@@ -62,6 +62,7 @@ export default function SiteFooter({ hasFixedBar = false }) {
             rowGap: 6,
           }}>
             {[
+              { label: "건물주용", href: "/building-owner" },
               { label: "전국 시세", href: "/sise" },
               { label: "등급 진단", href: "/diagnose" },
               { label: "수익률 계산기", href: "/tools/yield" },

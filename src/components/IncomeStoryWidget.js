@@ -1,6 +1,6 @@
 "use client";
 import { CountUp } from "./Trendy";
-import { getUnpaidTenantIds } from "../lib/unpaid";
+import { getUnpaidTenantIds, rentMissing } from "../lib/unpaid";
 
 // 대시보드 첫 블록 — 이번 달 수금을 한 숫자와 수금률 링으로 보여준다.
 // 그라데이션 박스·이모지 없이 흰 바탕에 큰 숫자(세리프)와 가는 선만 쓴다.
@@ -35,10 +35,12 @@ export default function IncomeStoryWidget({ tenants = [], payments = [], onNavig
   const vacancyLoss = vacancies.reduce((s, t) => s + (Number(t.rent) || 0), 0);
 
   const today = now.getDate();
-  const daysToCollect = activeTenants.filter((t) => (t.pay_day || 5) >= today).length;
+  const daysToCollect = activeTenants.filter((t) => Number(t.rent) > 0 && (t.pay_day || 5) >= today).length; // 월세 없는 물건(전세·월세 미입력)은 받을 돈이 없으므로 세지 않는다
 
   const status =
-    collectionRate >= 100
+    expectedThisMonth === 0 && activeTenants.some(rentMissing)
+      ? { text: "월세를 입력하면 이번 달 수금이 여기에 채워집니다", color: "var(--text-muted)" } // 주소만 저장한 물건뿐 — 0원·0% 는 미납이 아니라 아직 입력 전
+      : collectionRate >= 100
       ? { text: "이번 달 수금이 끝났습니다", color: "#0fa573" }
       : collectionRate >= 80
         ? { text: "순조롭게 들어오고 있습니다", color: "#0fa573" }

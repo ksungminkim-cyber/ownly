@@ -1,6 +1,6 @@
 // src/app/api/notify/route.js
 // 이메일 알림 API — Resend 기반
-// GET 크론(매일): 미납 알림·임대인 문자·월간 리포트·만료 다이제스트·물건 0개 가입자 사용 안내(D+1·3·7, src/lib/onboardingEmail.js). (무인증 POST 는 2026-09-10 제거)
+// GET 크론(매일): 수금 확인 메일(납부일 다음 날, src/lib/payCheck.js)·미납 알림·임대인 문자·월간 리포트·만료 다이제스트·물건 0개 가입자 사용 안내(D+1·3·7, src/lib/onboardingEmail.js). (무인증 POST 는 2026-09-10 제거)
 // 미납 발생 즉시, 만료 D-90/60/30, 월초 수금 체크리스트
 
 import crypto from "crypto";
@@ -13,6 +13,7 @@ import { ONBOARDING_STEPS, nextOnboardingStep, onboardingEmail } from "../../../
 import { autoAlimtalkTargets, sendTenantAlimtalk, kakaoUsedThisMonth } from "../../../lib/alimtalk";
 import { entitlementsOf } from "../../../lib/plan";
 import { dueCycle } from "../../../lib/unpaid";
+import { payCheckTargets, payCheckHeldIds, payCheckEmail } from "../../../lib/payCheck";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -364,6 +365,8 @@ async function sendMonthlyReport(userId, userEmail, tenants, payments) {
 
 // ── 리텐션 알림 크론 (매일 09:00 KST) ────────────────────────────
 // GET /api/notify  (Authorization: Bearer CRON_SECRET — Vercel Cron 자동 주입 / x-cron-token / ?token=)
+// 매일: 어제가 납부일이었고 납부 기록이 없는 세입자가 있으면 임대인에게 수금 확인 메일 1통 — 회차당 1회, 메일의 버튼 → /pay-check 에서 로그인 없이 기록.
+//       수금 확인 메일을 보낸 세입자는 3일간 아래 미납 알림에서 빠진다 (같은 날 두 통 방지)
 // 매일: 납부일이 지났는데 미납인 세입자가 있으면 임대인에게 미납 이메일(+옵트인 문자) 1통 — 3일 중복 방지
 // 월요일: 미납 메일이 없던 유저에게 만료 임박 다이제스트 — 5일 중복 방지
 // 매월 1일: 월간 자산 리포트 — 25일 중복 방지
@@ -403,7 +406,7 @@ export async function GET(req) {
   }
   const dryRun = params.get("dryRun") === "1";
 
-  const summary = { processed: 0, onboardingSent: 0, autoKakaoSent: 0, autoKakaoFailed: 0, autoKakaoSkippedLimit: 0, unpaidSent: 0, smsSent: 0, digestSent: 0, monthlySent: 0, skippedOptOut: 0, skippedRecent: 0, skippedNothing: 0, errors: 0, elapsedMs: 0 };
+  const summary = { processed: 0, onboardingSent: 0, autoKakaoSent: 0, autoKakaoFailed: 0, autoKakaoSkippedLimit: 0, payCheckSent: 0, unpaidSent: 0, smsSent: 0, digestSent: 0, monthlySent: 0, skippedOptOut: 0, skippedRecent: 0, skippedNothing: 0, errors: 0, elapsedMs: 0 };
   const started = Date.now();
   const now = new Date();
   const kstNow = new Date(Date.now() + 9 * 3600000);
@@ -428,10 +431,14 @@ export async function GET(req) {
     };
     const autoLogs = new Map();
     for (const l of kakaoLogRes.data || []) (autoLogs.get(l.user_id) || autoLogs.set(l.user_id, []).get(l.user_id)).push(l);
+    // 임대인이 수금 확인 메일에서 "아직이에요"로 답한 회차 — 자동 미납 알림톡은 이 답이 있거나 납부일 뒤 며칠이 지나야 나간다 (/api/pay-check 가 events 에 기록)
+    const { data: payClicks } = await supabase.from("events").select("user_id,props").eq("event", "pay_check_click").gte("created_at", new Date(Date.now() - 30 * dayMs).toISOString());
+    const unpaidConfirmed = new Map(); // user → [{ tenant_id, year, month }]
+    for (const e of payClicks || []) if (e.props?.action === "unpaid" && e.props?.tenant_id) (unpaidConfirmed.get(e.user_id) || unpaidConfirmed.set(e.user_id, []).get(e.user_id)).push(e.props);
 
     const [subsRes, logsRes] = await Promise.all([
       supabase.from("newsletter_subscribers").select("user_id,weekly_digest,last_sent_at,sms_unpaid"),
-      supabase.from("notification_logs").select("user_id,type,channel,sent_at").gte("sent_at", new Date(Date.now() - MONTHLY_DEDUP_DAYS * dayMs).toISOString()),
+      supabase.from("notification_logs").select("user_id,tenant_id,type,channel,sent_at").gte("sent_at", new Date(Date.now() - MONTHLY_DEDUP_DAYS * dayMs).toISOString()),
     ]);
     const subMap = new Map((subsRes.data || []).map((r) => [r.user_id, r]));
     const lastSent = new Map(); // "user|type|channel" → 가장 최근 sent_at(ms)
@@ -440,6 +447,8 @@ export async function GET(req) {
       const t = new Date(l.sent_at).getTime();
       if (!lastSent.has(k) || lastSent.get(k) < t) lastSent.set(k, t);
     }
+    const payCheckLogs = new Map(); // user → 수금 확인 메일 이력 (회차당 1회 판정 · 미납 메일 보류)
+    for (const l of logsRes.data || []) if (l.type === "pay_check") (payCheckLogs.get(l.user_id) || payCheckLogs.set(l.user_id, []).get(l.user_id)).push(l);
     const recent = (uid, type, channel, days) => { const t = lastSent.get(`${uid}|${type}|${channel}`); return Boolean(t && Date.now() - t < days * dayMs); };
     const logSent = async (uid, type, channel, extra = {}) => {
       lastSent.set(`${uid}|${type}|${channel}`, Date.now());
@@ -478,8 +487,8 @@ export async function GET(req) {
         if (autoOn) {
           const limit = entitlementsOf(u, planMap.get(u.id)).limits.kakaoMonthly || 0;
           if (limit > 0) {
-            const appTenants = tenants.map((t) => ({ id: t.id, name: t.name, phone: t.phone, addr: t.address, pType: t.p_type, sub: t.sub_type, rent: t.rent, maintenance: t.maintenance, pay_day: t.pay_day, status: t.status, end_date: t.contract_end }));
-            const targets = autoAlimtalkTargets({ tenants: appTenants, payments: payments || [], logs: autoLogs.get(u.id) || [], settings: autoSettings });
+            const appTenants = tenants.map((t) => ({ id: t.id, name: t.name, phone: t.phone, addr: t.address, pType: t.p_type, sub: t.sub_type, rent: t.rent, maintenance: t.maintenance, pay_day: t.pay_day, status: t.status, end_date: t.contract_end, created_at: t.created_at, rent_set_at: t.rent_set_at }));
+            const targets = autoAlimtalkTargets({ tenants: appTenants, payments: payments || [], logs: autoLogs.get(u.id) || [], settings: autoSettings, unpaidConfirmed: unpaidConfirmed.get(u.id) || [] });
             let used = targets.length ? await kakaoUsedThisMonth(supabase, u.id) : 0;
             for (const x of targets) {
               if (used >= limit) { summary.autoKakaoSkippedLimit++; continue; }
@@ -490,16 +499,33 @@ export async function GET(req) {
             }
           }
         }
+
+        // ⓪-2 수금 확인 메일 — 납부일 다음 날 1회, 임대인 1명당 1통에 대상 세입자를 모두 나열.
+        // 휴면(30일 미접속) 임대인에게도 보낸다 — 접속이 끊긴 임대인을 다시 부르는 것이 목적이고, 세입자당 한 달에 한 번뿐이다
+        const payLogs = payCheckLogs.get(u.id) || [];
+        const held = payCheckHeldIds(payLogs); // 최근 수금 확인 메일을 보낸 세입자 — 아래 미납 알림에서 잠시 뺀다
+        const [payGroup] = emailOptOut ? [] : payCheckTargets({ tenants, payments: payments || [], logs: payLogs });
+        if (payGroup && dryRun) (summary.payCheckPreview ||= []).push({ user: u.id.slice(0, 6), due: `${payGroup.year}-${payGroup.month}-${payGroup.day}`, tenants: payGroup.tenants.map((t) => String(t.id).slice(0, 6)) });
+        else if (payGroup) {
+          const m = payCheckEmail(payGroup);
+          const result = m ? await sendEmail({ to: email, subject: m.subject, html: baseHtml(m.title, m.body, m.cta) }) : null;
+          if (result?.sent) {
+            summary.payCheckSent++;
+            await supabase.from("notification_logs").insert(payGroup.tenants.map((t) => ({ user_id: u.id, tenant_id: t.id, type: "pay_check", channel: "email", status: "sent", message: `${payGroup.year}년 ${payGroup.month}월분 월세 수금 확인` })));
+            for (const t of payGroup.tenants) held.add(t.id);
+          }
+        }
         if (dryRun) return; // 모의 실행에서는 아래 이메일·문자 알림을 건드리지 않는다
 
         // ① 미납 — 이메일(3일 중복 방지)과 문자(3일 중복 방지)를 독립적으로 판정
-        const { month, unpaidTenants } = computeUnpaid(tenants, payments || []);
+        const unpaidPool = held.size ? tenants.filter((t) => !held.has(t.id)) : tenants; // 수금 확인 메일을 보낸 회차는 3일 뒤부터
+        const { month, unpaidTenants } = computeUnpaid(unpaidPool, payments || []);
         let unpaidSentNow = false;
         if (unpaidTenants.length > 0) {
           if (!emailOptOut) {
             if (recent(u.id, "unpaid", "email", unpaidGapDays(u))) summary.skippedRecent++;
             else {
-              const result = await sendUnpaidNotice(u.id, email, tenants, payments || []);
+              const result = await sendUnpaidNotice(u.id, email, unpaidPool, payments || []);
               if (result?.sent) { summary.unpaidSent++; unpaidSentNow = true; await logSent(u.id, "unpaid", "email"); }
             }
           }

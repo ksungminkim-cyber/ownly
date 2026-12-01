@@ -15,11 +15,12 @@ import PolicyWidget from "../../components/PolicyWidget";
 import TrialBanner from "../../components/TrialBanner";
 import OnboardingHero, { SampleBanner } from "../../components/OnboardingHero";
 import SetupChecklist from "../../components/SetupChecklist";
+import RentPrompt from "../../components/RentPrompt";
 import AutoAlimtalkNudge from "../../components/AutoAlimtalkNudge";
 import { toast } from "../../components/shared";
 import { useApp } from "../../context/AppContext";
 import { trackDaily, trackSignupSourceOnce } from "../../lib/track";
-import { getUnpaidTenantIds, displayStatus } from "../../lib/unpaid";
+import { getUnpaidTenantIds, displayStatus, rentMissing } from "../../lib/unpaid";
 
 const ST = {
   정상: { c: "#0fa573", bg: "rgba(15,165,115,0.08)" },
@@ -209,6 +210,7 @@ export default function DashboardPage() {
         <SampleBanner />
         <TrialBanner />
         <SetupChecklist />
+        <RentPrompt />
         {tenants.length > 0 && <AutoAlimtalkNudge from="dashboard" />}
         {tenants.length > 0 && <IncomeStoryWidget tenants={tenants} payments={payments} onNavigate={(p) => router.push(p)} />}
         {tenants.length > 0 && (unpaid > 0 || expiring > 0 || openRepairs > 0) && (
@@ -349,8 +351,8 @@ export default function DashboardPage() {
                           )}
                         </p>
                       </div>
-                      <p className="num" style={{ fontSize: 12, fontWeight: 700, color: "#1a2744", alignSelf: "center", whiteSpace: "nowrap" }}>
-                        {Number(t.rent).toLocaleString()}만
+                      <p className="num" style={{ fontSize: 12, fontWeight: 700, color: rentMissing(t) ? "#8a8a9a" : "#1a2744", alignSelf: "center", whiteSpace: "nowrap" }}>
+                        {rentMissing(t) ? "미입력" : `${Number(t.rent).toLocaleString()}만`}
                       </p>
                       {!isMobile && <p style={{ fontSize: 12, color: "#8a8a9a", alignSelf: "center" }}>{t.dep ? Math.round(t.dep / 100) + "백" : "-"}</p>}
                       {!isMobile && (
@@ -401,7 +403,7 @@ export default function DashboardPage() {
               </div>
               <div style={{ background: "#f8f7f4", borderRadius: 12, padding: "14px 16px", marginBottom: 14 }}>
                 {[
-                  ["월세", Number(sel.rent).toLocaleString() + "만원", "#0fa573"],
+                  ["월세", rentMissing(sel) ? "미입력" : Number(sel.rent).toLocaleString() + "만원", rentMissing(sel) ? "#8a8a9a" : "#0fa573"],
                   ["보증금", (sel.dep || 0).toLocaleString() + "만원", undefined],
                   ["만료일", getEndDate(sel) || "-", daysLeft(getEndDate(sel)) <= 90 ? "#e8960a" : undefined],
                   ["잔여일", "D-" + daysLeft(getEndDate(sel)), daysLeft(getEndDate(sel)) <= 60 ? "#e8445a" : "#0fa573"],

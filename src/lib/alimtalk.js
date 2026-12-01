@@ -1,6 +1,7 @@
 // 세입자 알림톡 (Solapi) — 수동 발송(/api/kakao/send)과 자동 발송(크론 /api/notify)이 공용으로 사용 (서버 전용)
 // 템플릿은 카카오 사전 승인된 5종만 사용하며, 변수명은 승인 템플릿과 정확히 일치해야 한다.
 import crypto from "crypto";
+import { trackedSince } from "./unpaid.js"; // 확장자 명시 — 검증 스크립트(scripts/test-unpaid.mjs)가 node 로 이 파일을 직접 불러온다
 
 export const TEMPLATE_MAP = {
   unpaid:            "KA01TP260319022413946WEFCauw7bu",
@@ -126,9 +127,13 @@ export async function sendTenantAlimtalk({ admin, userId, tenant, tab, logType }
 // ── 자동 발송 (크론) ──────────────────────────────────────────────
 // 임대인이 설정에서 켠 경우에만(user_metadata.auto_alimtalk = { upcoming, unpaid }), 전화번호가 있는 세입자에게
 //  - upcoming: 납부일 하루 전, 그달 완납 기록이 없으면 1회
-//  - unpaid:   가장 최근에 지난 납부일 기준 1일 이상 지났고 그달 완납이 아니면 1회, 7일 이상이면 1회 더 (한 납부 회차당 최대 2회)
+//  - unpaid:   가장 최근에 지난 납부일 기준 4일째부터 그달 완납이 아니면 1회, 7일 이상이면 1회 더 (한 납부 회차당 최대 2회).
+//              임대인이 수금 확인 메일에서 "아직이에요"를 누른 회차는 기다리지 않고 다음 크론에서 보낸다
 // 오래된 미납(납부일 20일 초과)은 자동으로 보내지 않는다. 발송 이력은 notification_logs type auto_upcoming / auto_unpaid.
 export const AUTO_UNPAID_MAX_OVERDUE = 20;
+// 납부일 뒤 이 일수 동안은 임대인 확인("아직이에요") 없이 세입자에게 독촉을 보내지 않는다 — 제때 낸 세입자가 임대인이 기록을 안 했다는 이유로
+// 독촉을 받지 않게. 수금 확인 메일의 미납 메일 보류 기간(payCheck.js PAY_CHECK_HOLD_DAYS)과 같은 값으로 맞춘다 (2026-12-01)
+export const AUTO_UNPAID_HOLD_DAYS = 3;
 
 // 가장 최근에 지난(오늘 이전) 납부일과 그 연·월, 경과 일수
 export function lastPassedDue(payDay, now = Date.now()) {
@@ -151,9 +156,10 @@ export function lastPassedDue(payDay, now = Date.now()) {
  * @param payments DB 형태 [{ tenant_id, year, month, status, amount }]
  * @param logs     이 임대인의 최근 알림톡 이력 [{ tenant_id, type, sent_at }]
  * @param settings { upcoming: bool, unpaid: bool }
+ * @param unpaidConfirmed 임대인이 "아직이에요"로 답한 회차 [{ tenant_id, year, month }]
  * @returns [{ tenant, tab: "upcoming"|"unpaid", logType, due: { year, month }, remain? }]
  */
-export function autoAlimtalkTargets({ tenants, payments, logs, settings, now = Date.now() }) {
+export function autoAlimtalkTargets({ tenants, payments, logs, settings, unpaidConfirmed = [], now = Date.now() }) {
   const out = [];
   const paidOf = (tid, y, m) => payments.find((p) => p.tenant_id === tid && Number(p.year) === y && Number(p.month) === m);
   // 같은 납부 회차에 이미 보낸 건 (since 이후 발송분)
@@ -174,7 +180,10 @@ export function autoAlimtalkTargets({ tenants, payments, logs, settings, now = D
       const last = lastPassedDue(t.pay_day || 5, now);
       if (last.overdue < 1 || last.overdue > AUTO_UNPAID_MAX_OVERDUE) continue;
       // 납부일이 지난 뒤에 등록한 물건은 그 회차 납부 여부를 온리가 알 수 없다 — 세입자에게 잘못된 미납 안내가 가지 않게 건너뛴다 (dueAt = 납부일 00:00 KST)
-      if (t.created_at && Date.parse(t.created_at) > last.dueAt + 86400000) continue;
+      const since = trackedSince(t); // 등록 시각과 월세 입력 시각 중 늦은 쪽
+      if (since && since > last.dueAt + 86400000) continue;
+      const confirmed = unpaidConfirmed.some((c) => c.tenant_id === t.id && Number(c.year) === last.year && Number(c.month) === last.month);
+      if (!confirmed && last.overdue <= AUTO_UNPAID_HOLD_DAYS) continue;
       const p = paidOf(t.id, last.year, last.month);
       if (p?.status === "paid") continue;
       const sent = sentSince(t.id, "auto_unpaid", last.dueAt).sort((a, b) => Date.parse(b.sent_at) - Date.parse(a.sent_at));

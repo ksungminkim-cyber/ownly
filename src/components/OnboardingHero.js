@@ -13,7 +13,9 @@ const COLORS = ["#6366f1", "#0fa573", "#e8960a", "#0d9488", "#5b4fcf"];
 /**
  * 신규 가입자 첫 화면 — "주소 → 즉시 가치" 흐름:
  * ① 주소 한 칸 입력 → 주변 시세(국토부 실거래)·규제지역 여부를 그 자리에서 표시
- * ② 마음에 들면 월세만 추가로 입력해 물건으로 저장
+ * ② 주소만으로 바로 저장하거나(월세 미입력 — rent 0·dep 0), 월세까지 넣어 등록
+ *    시세만 여러 번 조회하고 월세 칸에서 떠나는 가입자가 있어 월세를 선택 입력으로 바꿨다 (2026-12-01).
+ *    주소만 저장한 물건은 대시보드 RentPrompt 가 월세 입력을 이어서 안내한다.
  * 입력 1개당 보상 1개 — 등록 전에 등록의 이유를 먼저 보여준다.
  */
 export default function OnboardingHero() {
@@ -100,11 +102,12 @@ export default function OnboardingHero() {
     setChecking(false);
   };
 
-  // ── ② 물건 저장 ──
-  const saveProperty = async () => {
-    if (lease === "월세" && (!rent || Number(rent) <= 0)) { toast("월세를 입력해주세요", "error"); return; }
-    if (lease === "전세" && (!deposit || Number(deposit) <= 0)) { toast("전세 보증금을 입력해주세요", "error"); return; }
-    setSaving(true);
+  // ── ② 물건 저장 — mode "addr_only": 주소만(rent 0·dep 0), "full": 월세(전세는 보증금)까지 ──
+  const saveProperty = async (mode) => {
+    const full = mode === "full";
+    if (full && lease === "월세" && (!rent || Number(rent) <= 0)) { toast("월세를 입력해주세요", "error"); amountRef.current?.focus(); return; }
+    if (full && lease === "전세" && (!deposit || Number(deposit) <= 0)) { toast("전세 보증금을 입력해주세요", "error"); amountRef.current?.focus(); return; }
+    setSaving(mode);
     try {
       const today = new Date();
       const nextYear = new Date(); nextYear.setFullYear(today.getFullYear() + 1);
@@ -113,8 +116,8 @@ export default function OnboardingHero() {
         phone: "",
         pType: "주거", sub: "아파트",
         addr: addr.trim(),
-        dep: lease === "전세" ? Number(deposit) : 0,
-        rent: lease === "전세" ? 0 : Number(rent),
+        dep: full && lease === "전세" ? Number(deposit) : 0,
+        rent: full && lease === "월세" ? Number(rent) : 0,
         start_date: null, /* 계약일 미입력 — 오늘 날짜를 넣으면 전월세신고 기한 경고가 잘못 뜬다 */
         end_date: nextYear.toISOString().slice(0, 10),
         status: "정상",
@@ -124,7 +127,8 @@ export default function OnboardingHero() {
         biz: null, contacts: [], area_pyeong: null, building_id: null,
       });
       // property_added 는 AppContext.addTenant 가 이미 기록함 — 여기서 다시 쏘면 활성화율이 2배로 집계됨
-      toast("🎉 등록 완료! 이제 미납·계약 만료·정책 변화를 온리가 대신 지켜봅니다");
+      track("onboard_save_mode", { mode });
+      toast(full ? "🎉 등록 완료! 이제 미납·계약 만료·정책 변화를 온리가 대신 지켜봅니다" : "저장했습니다. 월세를 넣으면 미납·만료 알림이 시작됩니다");
     } catch (e) {
       toast("저장 실패: " + (e?.message || "알 수 없는 오류"), "error");
       console.error("[onboardingQuickAdd]", e);
@@ -191,13 +195,16 @@ export default function OnboardingHero() {
 
   const inputStyle = { width: "100%", padding: "12px 14px", borderRadius: 10, border: "1px solid var(--border)", fontSize: 13.5, color: "var(--text)", background: "#fff", outline: "none", boxSizing: "border-box" };
   const m = checked?.market;
+  // 금액 칸이 비어 있으면 Enter·강조 버튼은 "이 주소 저장", 채워지면 "월세까지 등록"
+  const hasAmount = Number(lease === "월세" ? rent : deposit) > 0;
+  const onAmountKey = (e) => { if (e.key === "Enter") saveProperty(hasAmount ? "full" : "addr_only"); };
 
   return (
     <div className="card-in" style={{ position: "relative", overflow: "visible", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-lg)", padding: "26px 22px", marginBottom: 20 }}>
       <div style={{ marginBottom: 16 }}>
-        <p style={{ fontSize: 19, fontWeight: 900, color: "var(--text)", marginBottom: 5 }}>주소와 월세, 두 칸이면 등록이 끝납니다</p>
+        <p style={{ fontSize: 19, fontWeight: 900, color: "var(--text)", marginBottom: 5 }}>주소 한 칸이면 내 물건이 저장됩니다</p>
         <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.7 }}>
-          주소를 넣으면 주변 실거래 시세를 먼저 보여드립니다. 아파트·건물 이름이나 동 이름만 적어도 됩니다. 등록하면 미납·계약 만료를 온리가 대신 챙깁니다.
+          주소를 넣으면 주변 실거래 시세를 먼저 보여드립니다. 아파트·건물 이름이나 동 이름만 적어도 됩니다. 월세까지 넣으면 미납·계약 만료를 온리가 대신 챙깁니다.
         </p>
       </div>
 
@@ -278,13 +285,19 @@ export default function OnboardingHero() {
                 ))}
               </div>
               {lease === "월세"
-                ? <input value={rent} onChange={(e) => setRent(e.target.value.replace(/[^0-9]/g, ""))} placeholder="월세 (만원) *" inputMode="numeric" ref={amountRef} onKeyDown={(e) => { if (e.key === "Enter") saveProperty(); }} style={{ ...inputStyle, flex: "1 1 110px", width: "auto" }} />
-                : <input value={deposit} onChange={(e) => setDeposit(e.target.value.replace(/[^0-9]/g, ""))} placeholder="전세 보증금 (만원) *" inputMode="numeric" ref={amountRef} onKeyDown={(e) => { if (e.key === "Enter") saveProperty(); }} style={{ ...inputStyle, flex: "1 1 130px", width: "auto" }} />}
+                ? <input value={rent} onChange={(e) => setRent(e.target.value.replace(/[^0-9]/g, ""))} placeholder="월세 (만원 · 선택)" inputMode="numeric" ref={amountRef} onKeyDown={onAmountKey} style={{ ...inputStyle, flex: "1 1 130px", width: "auto" }} />
+                : <input value={deposit} onChange={(e) => setDeposit(e.target.value.replace(/[^0-9]/g, ""))} placeholder="전세 보증금 (만원 · 선택)" inputMode="numeric" ref={amountRef} onKeyDown={onAmountKey} style={{ ...inputStyle, flex: "1 1 150px", width: "auto" }} />}
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="세입자 이름 (선택)" style={{ ...inputStyle, flex: "1 1 130px", width: "auto" }} />
-              <button onClick={saveProperty} disabled={saving} className="btn btn-fill" style={{ flexShrink: 0, opacity: saving ? 0.7 : 1 }}>
-                {saving ? "저장 중..." : "이 주소로 물건 등록 →"}
-              </button>
+              <div style={{ display: "flex", gap: 8, flex: "1 1 auto" }}>
+                <button onClick={() => saveProperty("addr_only")} disabled={!!saving} className={`btn ${hasAmount ? "btn-ghost" : "btn-fill"}`} style={{ flex: "1 0 auto", opacity: saving ? 0.7 : 1 }}>
+                  {saving === "addr_only" ? "저장 중..." : "이 주소 저장"}
+                </button>
+                <button onClick={() => saveProperty("full")} disabled={!!saving} className={`btn ${hasAmount ? "btn-fill" : "btn-ghost"}`} style={{ flex: "1 0 auto", opacity: saving ? 0.7 : 1 }}>
+                  {saving === "full" ? "저장 중..." : lease === "전세" ? "보증금까지 등록" : "월세까지 등록"}
+                </button>
+              </div>
             </div>
+            <p style={{ fontSize: 11.5, color: "var(--text-muted)", margin: "8px 0 0" }}>월세를 몰라도 주소만 먼저 저장할 수 있습니다. 월세는 나중에 넣으면 됩니다.</p>
             <button onClick={() => router.push("/dashboard/properties")} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: 11.5, cursor: "pointer", textDecoration: "underline", padding: 0, marginTop: 10 }}>
               보증금·계약기간·상가까지 상세 입력하기
             </button>

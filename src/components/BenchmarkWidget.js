@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { findRegionFromAddr, LAWD_MAP } from "../lib/regions";
 import { supabase } from "../lib/supabase";
+import { rentMissing } from "../lib/unpaid";
 
 const AI_CACHE_KEY = "ownly_ai_benchmark_cache";
 const AI_TTL = 24 * 60 * 60 * 1000; // 24h
@@ -79,7 +80,8 @@ export default function BenchmarkWidget({ tenants = [] }) {
   const [showDataSource, setShowDataSource] = useState(false);
 
   // 유저 물건 유형 판단: 주거 vs 상가·오피스텔 중 우세한 쪽
-  const activeTenants = tenants.filter(t => t.status !== "공실" && Number(t.rent) > 0);
+  // 주소만 저장한 물건(월세 미입력)도 지역 시세는 보여준다 — 전세(dep > 0)는 월세 비교 대상이 아니므로 그대로 제외
+  const activeTenants = tenants.filter(t => t.status !== "공실" && (Number(t.rent) > 0 || rentMissing(t)));
   const housingCount = activeTenants.filter(t => (t.pType || t.p_type) === "주거").length;
   const commercialCount = activeTenants.filter(t => {
     const pt = t.pType || t.p_type;
@@ -104,7 +106,8 @@ export default function BenchmarkWidget({ tenants = [] }) {
     if (r) regionCounts[r] = (regionCounts[r] || 0) + 1;
   });
   const primaryRegion = Object.keys(regionCounts).sort((a, b) => regionCounts[b] - regionCounts[a])[0];
-  const myAvg = targetTenants.length > 0 ? Math.round(targetTenants.reduce((s, t) => s + Number(t.rent), 0) / targetTenants.length) : 0;
+  const rentedTenants = targetTenants.filter(t => Number(t.rent) > 0); // 내 평균은 월세를 입력한 물건만
+  const myAvg = rentedTenants.length > 0 ? Math.round(rentedTenants.reduce((s, t) => s + Number(t.rent), 0) / rentedTenants.length) : 0;
 
   const cacheKey = primaryRegion ? `${primaryRegion}__${molitType}` : null;
 
@@ -153,7 +156,7 @@ export default function BenchmarkWidget({ tenants = [] }) {
 
   // AI 코멘트 — 캐시 적중 시 effect 진입 자체를 막아 setState 호출 회피
   useEffect(() => {
-    if (!data || !primaryRegion || !aiCacheKey || cachedAiComment) return;
+    if (!data || !primaryRegion || !aiCacheKey || cachedAiComment || myAvg === 0) return; // 내 월세가 없으면 비교할 것이 없다 (유료 호출 생략)
 
     let cancelled = false;
     (async () => {
@@ -227,10 +230,11 @@ export default function BenchmarkWidget({ tenants = [] }) {
 
   if (error || !data) return null;
 
+  const noRent = myAvg === 0; // 월세 미입력 — 지역 시세만 보여주고 비교(판정·격차·내 위치 표시)는 숨긴다
   const gap = myAvg - data.median;
   const gapPct = data.median > 0 ? Math.round((gap / data.median) * 100) : 0;
   const verdict = Math.abs(gapPct) < 5 ? "적정" : gap > 0 ? "상회" : "하회";
-  const verdictColor = Math.abs(gapPct) < 5 ? "#0fa573" : gap > 0 ? "#5b4fcf" : "#e8960a";
+  const verdictColor = noRent ? "#1a2744" : Math.abs(gapPct) < 5 ? "#0fa573" : gap > 0 ? "#5b4fcf" : "#e8960a";
 
   return (
     <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 14, padding: "16px 20px", marginBottom: 14 }}>
@@ -239,17 +243,25 @@ export default function BenchmarkWidget({ tenants = [] }) {
           <p style={{ fontSize: 11, fontWeight: 800, color: "#8a8a9a", letterSpacing: "1.5px", textTransform: "uppercase", marginBottom: 4 }}>📊 지역 임대료 벤치마크</p>
           <p style={{ fontSize: 14, fontWeight: 800, color: "#1a2744" }}>{primaryRegion} · {molitLabel} 기준</p>
         </div>
-        <span style={{ fontSize: 12, fontWeight: 800, color: verdictColor, background: verdictColor + "15", padding: "5px 14px", borderRadius: 20 }}>
-          {verdict} {gapPct !== 0 && `(${gapPct > 0 ? "+" : ""}${gapPct}%)`}
-        </span>
+        {!noRent && (
+          <span style={{ fontSize: 12, fontWeight: 800, color: verdictColor, background: verdictColor + "15", padding: "5px 14px", borderRadius: 20 }}>
+            {verdict} {gapPct !== 0 && `(${gapPct > 0 ? "+" : ""}${gapPct}%)`}
+          </span>
+        )}
       </div>
 
       {/* 내 월세 vs 지역 중위값 */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
         <div style={{ padding: "13px 15px", background: "rgba(26,39,68,0.06)", borderRadius: 11 }}>
           <p style={{ fontSize: 11, color: "#6a6a7a", fontWeight: 700, marginBottom: 4 }}>내 평균 월세</p>
-          <p style={{ fontSize: 20, fontWeight: 900, color: "#1a2744" }}>{myAvg.toLocaleString()}만원</p>
-          <p style={{ fontSize: 11, color: "#8a8a9a", marginTop: 3 }}>{primaryType === "residential" ? "주거" : "상가·오피스텔"} {targetTenants.length}건 기준</p>
+          {noRent ? (
+            <p style={{ fontSize: 13, fontWeight: 700, color: "#6a6a7a", lineHeight: 1.5, marginTop: 2 }}>월세를 입력하면 비교됩니다</p>
+          ) : (
+            <>
+              <p style={{ fontSize: 20, fontWeight: 900, color: "#1a2744" }}>{myAvg.toLocaleString()}만원</p>
+              <p style={{ fontSize: 11, color: "#8a8a9a", marginTop: 3 }}>{primaryType === "residential" ? "주거" : "상가·오피스텔"} {rentedTenants.length}건 기준</p>
+            </>
+          )}
         </div>
         <div style={{ padding: "13px 15px", background: verdictColor + "10", borderRadius: 11, border: `1px solid ${verdictColor}25` }}>
           <p style={{ fontSize: 11, color: "#6a6a7a", fontWeight: 700, marginBottom: 4 }}>지역 중위값</p>
@@ -262,7 +274,7 @@ export default function BenchmarkWidget({ tenants = [] }) {
       <div style={{ position: "relative", height: 28, background: "#f8f7f4", borderRadius: 8, marginBottom: 8 }}>
         <div style={{ position: "absolute", left: `${(data.p25 / (data.p75 * 1.2)) * 100}%`, right: `${100 - (data.p75 / (data.p75 * 1.2)) * 100}%`, top: 0, bottom: 0, background: verdictColor + "25", borderRadius: 4 }} />
         <div style={{ position: "absolute", left: `${Math.min(98, (data.median / (data.p75 * 1.2)) * 100)}%`, top: 0, bottom: 0, width: 2, background: verdictColor }} />
-        <div style={{ position: "absolute", left: `${Math.min(98, (myAvg / (data.p75 * 1.2)) * 100)}%`, top: -4, bottom: -4, width: 3, background: "#1a2744", borderRadius: 2 }} />
+        {!noRent && <div style={{ position: "absolute", left: `${Math.min(98, (myAvg / (data.p75 * 1.2)) * 100)}%`, top: -4, bottom: -4, width: 3, background: "#1a2744", borderRadius: 2 }} />}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#6a6a7a", fontWeight: 600 }}>
         <span>하위 25% {data.p25.toLocaleString()}만</span>
@@ -271,9 +283,10 @@ export default function BenchmarkWidget({ tenants = [] }) {
       </div>
 
       <p style={{ fontSize: 12, color: "#6a6a7a", marginTop: 10, lineHeight: 1.7 }}>
-        {gap > 0 && gapPct >= 5 && `💡 지역 평균보다 ${gapPct}% 높게 받고 계십니다. 갱신 협상 시 참고하세요.`}
-        {gap < 0 && Math.abs(gapPct) >= 5 && `💡 지역 평균보다 ${Math.abs(gapPct)}% 낮습니다. 다음 갱신 시 ${Math.abs(gap)}만원 인상 여력 있음 (5% 상한 확인).`}
-        {Math.abs(gapPct) < 5 && `💡 시세와 일치합니다.`}
+        {noRent && "대시보드 위쪽 안내 줄에 월세를 입력하면 내 월세가 이 분포의 어디쯤인지 바로 비교됩니다."}
+        {!noRent && gap > 0 && gapPct >= 5 && `💡 지역 평균보다 ${gapPct}% 높게 받고 계십니다. 갱신 협상 시 참고하세요.`}
+        {!noRent && gap < 0 && Math.abs(gapPct) >= 5 && `💡 지역 평균보다 ${Math.abs(gapPct)}% 낮습니다. 다음 갱신 시 ${Math.abs(gap)}만원 인상 여력 있음 (5% 상한 확인).`}
+        {!noRent && Math.abs(gapPct) < 5 && `💡 시세와 일치합니다.`}
         {primaryType === "commercial" && " · 상가 실거래가는 공공데이터에 미포함돼 오피스텔 기준으로 참고 표시합니다."}
       </p>
 

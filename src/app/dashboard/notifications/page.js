@@ -9,6 +9,7 @@ const TYPE_CONFIG = {
   manual:   { icon:"✉️", label:"직접 발송",     color:"#3b5bdb",  bg:"rgba(59,91,219,0.08)" },
   auto_upcoming: { icon:"🤖", label:"자동 · 납부 안내", color:"#0fa573", bg:"rgba(15,165,115,0.08)" },
   auto_unpaid:   { icon:"🤖", label:"자동 · 미납 안내", color:"#e8445a", bg:"rgba(232,68,90,0.08)" },
+  pay_check:     { icon:"✉️", label:"수금 확인 메일", color:"#1a2744", bg:"rgba(26,39,68,0.06)" },
 };
 
 const TEMPLATE_LABELS = {

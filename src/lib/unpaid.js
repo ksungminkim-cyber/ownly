@@ -11,28 +11,38 @@ export function effectivePayDay(payDay, year, month1) {
   return Math.min(d >= 99 ? last : d, last);
 }
 
+// 수금 추적 시작 시각(ms) — 물건 등록 시각과 월세 입력 시각 중 늦은 쪽. 없으면 null.
+// rent_set_at 은 월세가 0 → 양수로 바뀔 때 DB 트리거가 기록한다(supabase/migrations/20261201_tenant_rent_set_at.sql).
+// 주소만 저장해 둔 물건에 납부일이 지난 뒤 월세를 넣어도 그 회차가 곧바로 "미납"이 되지 않게 하는 기준 (2026-12-01)
+export function trackedSince(t) {
+  const a = Date.parse(t.created_at), b = Date.parse(t.rent_set_at);
+  return Math.max(Number.isNaN(a) ? 0 : a, Number.isNaN(b) ? 0 : b) || null;
+}
+
 /**
- * 판정 대상 회차(연·월). 납부일이 그달 마지막 날(말일·31일 등)이면 이번 달 몫은 월말이 지나야 연체이므로
- * 지난달 몫을 본다 — 예전엔 "오늘 ≤ 납부일"이 한 달 내내 참이라 말일 납부자가 미납으로 잡히지 않았다.
- * 반환 null = 아직 판정할 회차 없음(이번 달 납부일 전).
+ * 판정 대상 회차(연·월).
+ *  - 이번 달 납부일이 지났으면 이번 달 몫.
+ *  - 아직 안 지났으면 보통은 null(판정할 회차 없음). 다만 지난달 몫을 지난달 안에 판정할 날이 없었던 경우에는 지난달 몫을 본다:
+ *    ① 이번 달 납부일이 그달 마지막 날(말일·31일 등) — 이번 달 몫은 월말이 지나야 연체이므로 한 달 내내 지난달 몫
+ *    ② 지난달 납부일이 그달 마지막 날이었던 경우(납부일 29·30일 + 2월·30일까지인 달) — 예전엔 이 회차가 한 번도 미납으로 잡히지 않았다 (2026-12-01)
  */
 export function dueCycle(t, now = new Date()) {
   const year = now.getFullYear(), month = now.getMonth() + 1, today = now.getDate();
   const raw = t.pay_day ?? t.payment_day ?? 5;
   const lastDay = new Date(year, month, 0).getDate();
   const eff = effectivePayDay(raw, year, month);
-  const created = t.created_at ? new Date(t.created_at) : null;
-  if (eff < lastDay) {
-    if (today <= eff) return null;
-    // 납부일이 지난 뒤에 등록한 물건은 그 회차를 미납으로 보지 않는다 — 등록 전 납부는 온리가 알 수 없는데,
+  const since = trackedSince(t);
+  if (today > eff) {
+    // 납부일이 지난 뒤에 등록했거나 월세를 넣은 물건은 그 회차를 미납으로 보지 않는다 — 그 전 납부는 온리가 알 수 없는데,
     // 예전엔 첫 물건을 등록하자마자 대시보드·배지·메일이 "미납"으로 떠서 첫 화면이 거짓 경고였다 (2026-11-13). 샘플은 미납 예시를 보여줘야 하므로 예외.
     const isSample = String(t.addr || t.address || "").includes("[샘플]");
-    if (!isSample && created && created > new Date(year, month - 1, eff, 23, 59, 59)) return null;
+    if (!isSample && since && since > new Date(year, month - 1, eff, 23, 59, 59).getTime()) return null;
     return { year, month };
   }
   const py = month === 1 ? year - 1 : year, pm = month === 1 ? 12 : month - 1;
-  // 지난달 말 이후에 등록된 물건은 지난달 몫을 미납으로 보지 않는다
-  if (created && created > new Date(year, month - 1, 1)) return null;
+  if (eff < lastDay && effectivePayDay(raw, py, pm) < new Date(py, pm, 0).getDate()) return null;
+  // 지난달 말 이후에 등록했거나 월세를 넣은 물건은 지난달 몫을 미납으로 보지 않는다
+  if (since && since > new Date(year, month - 1, 1).getTime()) return null;
   return { year: py, month: pm };
 }
 
@@ -55,6 +65,12 @@ export function overdueDays(t, year, month, now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.round((today - due) / 86400000);
   return days > 0 ? days : 0;
+}
+
+// 월세 미입력 물건 — 첫 화면에서 주소만 저장한 경우(rent 0·dep 0). 전세는 dep > 0 이라 해당하지 않는다.
+// 미납 판정·수금 대상이 아니며(rent > 0 조건), 대시보드가 "월세 입력하기" 안내(RentPrompt)를 띄우는 기준
+export function rentMissing(t) {
+  return t.status !== "공실" && t.status !== "퇴거" && !(Number(t.rent) > 0) && !(Number(t.dep) > 0);
 }
 
 // 화면 표시용 상태: 실제 미납이면 "미납", 아니면 저장된 상태

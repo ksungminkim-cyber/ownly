@@ -54,7 +54,7 @@ export default function AutoAlimtalkNudge({ variant = "banner", from = "dashboar
     <>
       <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>세입자 자동 알림톡이 꺼져 있습니다</p>
       <p style={{ fontSize: 11.5, color: "var(--text-muted)", lineHeight: 1.5 }}>
-        켜 두면 납부일 전날 안내와 미납 다음 날 독촉을 온리가 대신 보냅니다. 월 {limit}건 한도 안에서 발송되고 언제든 설정에서 끌 수 있습니다.
+        켜 두면 납부일 전날 안내와 미납 독촉을 온리가 대신 보냅니다. 독촉은 수금 확인 메일에서 미납이라고 답하시거나 납부일 뒤 3일이 지나야 나갑니다. 월 {limit}건 한도 안에서 발송되고 언제든 설정에서 끌 수 있습니다.
         {withPhone === 0 && " 지금은 전화번호가 등록된 세입자가 없어 등록 후부터 발송됩니다."}
       </p>
     </>
