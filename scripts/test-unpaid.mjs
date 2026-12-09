@@ -4,7 +4,7 @@ process.env.TZ = "Asia/Seoul";
 import assert from "node:assert/strict";
 
 const { dueCycle, getUnpaidTenantIds } = await import("../src/lib/unpaid.js");
-const { autoAlimtalkTargets } = await import("../src/lib/alimtalk.js");
+const { autoAlimtalkTargets, TEMPLATE_MAP } = await import("../src/lib/alimtalk.js");
 
 const at = (iso) => new Date(`${iso}+09:00`); // KST 시각
 const T = (o = {}) => ({ id: "t1", name: "김세입", address: "서울 마포구 합정동 1-1 201호", phone: "010-1234-5678", rent: 50, pay_day: 5, status: "정상", created_at: "2026-06-01T00:00:00Z", ...o });
@@ -96,6 +96,9 @@ test("납부일 뒤에 등록했거나 월세를 넣은 물건은 그 회차 독
 test("납부일 전날 안내(upcoming)는 그대로 — 내일이 납부일이면 보낸다", () => {
   const r = autoAlimtalkTargets({ tenants: [T()], payments: [], logs: [], settings: { upcoming: true, unpaid: true }, now: at("2026-12-04T09:00:00").getTime() });
   assert.deepEqual(r.map((x) => x.tab), ["upcoming"]);
+});
+test("알림톡 템플릿 ID 는 전부 Solapi 형식(KA01TP + 26자) — 한 글자 빠진 ID 로 미납 알림톡이 계속 거부됐다", () => {
+  for (const [k, id] of Object.entries(TEMPLATE_MAP)) assert.match(id, /^KA01TP[0-9A-Za-z]{26}$/, k);
 });
 
 console.log(`\n${n}개 전부 통과`);

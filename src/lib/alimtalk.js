@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { trackedSince } from "./unpaid.js"; // 확장자 명시 — 검증 스크립트(scripts/test-unpaid.mjs)가 node 로 이 파일을 직접 불러온다
 
 export const TEMPLATE_MAP = {
-  unpaid:            "KA01TP260319022413946WEFCauw7bu",
+  unpaid:            "KA01TP2603190224413946WEFCauw7bu",
   unpaid_with_mgt:   "KA01TP260319044202504A6snqzyf3sN",
   upcoming:          "KA01TP260319022623914XEsARo3VO2y",
   upcoming_with_mgt: "KA01TP260319044259656FmFUnv2CZOa",
