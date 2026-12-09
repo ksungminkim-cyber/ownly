@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import ShareButtons from "./ShareButtons";
 
@@ -7,10 +6,9 @@ export const revalidate = 300;
 
 async function fetchPost(id) {
   try {
-    const h = await headers();
-    const host = h.get("host") || "www.ownly.kr";
-    const proto = host.includes("localhost") ? "http" : "https";
-    const res = await fetch(`${proto}://${host}/api/community/public?id=${id}`, { next: { revalidate: 120 } });
+    // headers()로 호스트를 읽으면 페이지가 요청마다 동적 렌더링으로 전환돼 ISR 캐시가 무효화된다 — 고정 베이스 사용
+    const base = process.env.NODE_ENV === "development" ? "http://localhost:3000" : "https://www.ownly.kr";
+    const res = await fetch(`${base}/api/community/public?id=${id}`, { next: { revalidate: 120 } });
     if (!res.ok) return null;
     const data = await res.json();
     return data;
