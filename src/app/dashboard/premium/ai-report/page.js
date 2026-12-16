@@ -549,8 +549,11 @@ export default function AIReportPage() {
               </div>
             )}
 
-            {/* ④ 전략 & 팁 */}
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:14 }}>
+            {/* ④ 전략 & 팁 — AI 가 응답하지 않으면 실거래 계산만 보여준다 */}
+            {!pResult.engine && (
+              <p style={{ fontSize:13, color:C.muted, background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, padding:"14px 18px", marginBottom:14 }}>AI 설명을 지금 불러오지 못해 실거래 계산 결과만 표시했습니다. 사용 횟수는 차감되지 않았습니다.</p>
+            )}
+            <div style={{ display: pResult.engine ? "grid" : "none", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:14 }}>
               <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, padding:18 }}>
                 <p style={{ fontSize:12, fontWeight:800, color:C.navy, marginBottom:10 }}>🎯 임대 전략 제안</p>
                 <p style={{ fontSize:13, color:"#4a4a6a", lineHeight:1.85 }}>{pResult.strategy}</p>

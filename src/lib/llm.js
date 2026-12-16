@@ -69,7 +69,7 @@ async function callGroq({ system, user, maxTokens, json, temperature }) {
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
         temperature,
         // gpt-oss 계열은 추론 토큰이 완료 토큰 예산에 포함되어 답이 중간에 잘릴 수 있음 → 추론 낮춤 + 여유 확보
-        max_tokens: maxTokens + 2500,
+        max_tokens: maxTokens + 1000, // 예약분도 분당 한도에 잡히므로 크게 잡으면 동시 사용자가 거절된다
         reasoning_effort: "low",
         ...(json ? { response_format: { type: "json_object" } } : {}),
       }),
@@ -84,14 +84,16 @@ async function callGroq({ system, user, maxTokens, json, temperature }) {
   } finally { clearTimeout(timer); }
 }
 
-// 일시 오류(JSON 생성 실패·5xx·순간 한도)는 곧바로 다시 부르면 대개 성공한다. 오래 걸린 실패는 라우트 제한(60초)을 넘기므로 재시도하지 않는다.
+// 일시 오류(JSON 생성 실패·5xx)는 곧바로 다시 부르면 대개 성공한다. 분당 토큰 한도에 걸리면 안내된 시간만큼 기다린다.
+// 오래 걸린 실패나 긴 대기는 라우트 제한(60초)을 넘기므로 재시도하지 않는다.
 async function callGroqRetry(args) {
   const t0 = Date.now();
   try { return await callGroq(args); }
   catch (e) {
-    if (Date.now() - t0 > 12_000) throw e;
+    const wait = Number(String(e?.message || "").match(/try again in ([\d.]+)s/i)?.[1]) || 1;
+    if (Date.now() - t0 > 12_000 || wait > 20) throw e;
     console.warn("[llm] groq retry:", e?.message);
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((r) => setTimeout(r, Math.ceil(wait * 1000) + 300));
     return callGroq(args);
   }
 }

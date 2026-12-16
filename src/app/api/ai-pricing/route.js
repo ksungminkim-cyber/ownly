@@ -109,9 +109,10 @@ async function fetchMarketData(propertyType, lawdCd, base, diag, { areaPyeong, f
 }
 
 function buildPricingPrompt(address, propertyType, marketStats, options = {}) {
-  const myRentHint = options.myRent ? `임대인이 입력한 현재 월세: ${options.myRent}만원` : "";
   const myAreaHint = options.areaPyeong ? `전용면적: ${options.areaPyeong}평` : "";
   const sales = marketStats?.isEstimatedFromSales;
+  // 매매 역산 추정치와 현재 월세를 함께 주면 모델이 '월세를 낮추라'고 단정한다 → 실거래로 판정된 경우에만 결과를 알려 준다
+  const myRentHint = options.position ? `현재 월세 ${options.myRent}만원은 비슷한 면적 실거래와 비교해 "${options.position}"입니다(서버 계산). 이 판정과 어긋나는 설명은 쓰지 마세요.` : "";
 
   const dataBlock = marketStats
     ? `
@@ -179,7 +180,8 @@ JSON 형식으로만 응답 (마크다운·코드블록·주석 금지):
 - marketPositionScore: -2~2 정수
 - vacancyRisk: "낮음" | "보통" | "높음"
 - priceTrend: "상승" | "보합" | "하락"
-- 모든 텍스트 순수 한글
+- 제공된 데이터에 없는 사실(재개발, 유동인구, 교통, 공급량, 최근 시세 변동)을 쓰지 않기. trendReason 은 제공된 데이터로 추세를 알 수 없으면 "이 자료만으로는 추세를 판단하기 어렵습니다"라고 쓰기
+- 모든 텍스트 순수 한글, 존댓말
 - JSON 객체만 반환`;
 }
 
@@ -253,45 +255,43 @@ export async function POST(req) {
       }
     }
 
-    // 2. LLM 호출 (Claude 우선 → Groq 폴백)
-    let llm;
+    // 고평가/저평가는 비슷한 면적의 전월세 실거래와 비교할 수 있을 때만 — 그 밖에는 판정하지 않는다
+    const pos = positionOf(marketStats, { myRent, myDeposit });
+
+    // 2. LLM 호출 (Claude 우선 → Groq 폴백). 실거래 통계가 있으면 금액은 서버가 이미 계산했으므로 AI 가 실패해도 결과를 돌려준다
+    let llm = null, result = null;
     try {
       llm = await callLLM({
         system: "You are a Korean real estate pricing expert. Output ONLY valid JSON. No markdown. All rent/deposit in 만원 units. All text in Korean.",
-        user: buildPricingPrompt(address, propertyType, marketStats, { myRent, areaPyeong }),
-        json: true, maxTokens: 2500, effort: "medium", temperature: 0.3,
+        user: buildPricingPrompt(address, propertyType, marketStats, { myRent, areaPyeong, position: pos?.label }),
+        json: true, maxTokens: 1800, effort: "medium", temperature: 0.3,
         // 비로그인(/diagnose 공개 진단)은 무료 제공자(Groq)만 — 광고·봇 트래픽이 유료 Claude 비용으로 이어지지 않게. 운영 진단(x-debug-token)은 로그인과 같은 경로
         freeOnly: !quota && !diag,
       });
+      result = extractJson(llm.text);
+      if (!result || typeof result !== "object" || !result.rentRange) throw new Error("응답 형식 오류");
     } catch (e) {
-      console.error("[ai-pricing] llm failed:", e?.message);
-      return Response.json({ error: "AI 분석 서버가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해주세요. (사용 횟수는 차감되지 않았습니다)" }, { status: 502 });
-    }
-
-    let result;
-    try { result = extractJson(llm.text); }
-    catch (e) {
-      console.error("[ai-pricing] parse failed:", e?.message, llm.text?.slice(0, 200));
-      return Response.json({ error: "AI 응답을 해석하지 못했습니다. 다시 시도해주세요. (사용 횟수는 차감되지 않았습니다)" }, { status: 502 });
-    }
-    if (!result || typeof result !== "object" || !result.rentRange) {
-      return Response.json({ error: "AI 응답 형식이 올바르지 않습니다. 다시 시도해주세요. (사용 횟수는 차감되지 않았습니다)" }, { status: 502 });
+      console.error("[ai-pricing] llm failed:", e?.message, llm?.text?.slice(0, 200));
+      diag?.errors.push(`llm: ${e?.message}`);
+      if (!marketStats) {
+        return Response.json({ error: "AI 분석 서버가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해주세요. (사용 횟수는 차감되지 않았습니다)", ...(diag ? { debug: diag } : {}) }, { status: 502 });
+      }
+      llm = null;
+      result = {};
     }
 
     // 원 단위 자동 변환
     const toMan = (v) => (v && v >= 10000 ? Math.round(v / 10000) : v);
+    const depToMan = (v) => (v && v >= 1000000 ? Math.round(v / 10000) : v); // 보증금 1만(만원) = 1억원은 정상값
     if (result.avgRent >= 10000) result.avgRent = toMan(result.avgRent);
-    if (result.avgDeposit >= 10000) result.avgDeposit = toMan(result.avgDeposit);
+    result.avgDeposit = depToMan(result.avgDeposit);
     if (result.rentRange) {
       result.rentRange.min = toMan(result.rentRange.min);
       result.rentRange.max = toMan(result.rentRange.max);
     }
     if (result.depositRange) {
-      result.depositRange.min = toMan(result.depositRange.min);
-      result.depositRange.max = toMan(result.depositRange.max);
-    }
-    if (result.comparables) {
-      result.comparables = result.comparables.map(c => ({ ...c, rent: toMan(c.rent), deposit: toMan(c.deposit) }));
+      result.depositRange.min = depToMan(result.depositRange.min);
+      result.depositRange.max = depToMan(result.depositRange.max);
     }
 
     // 비교 물건은 실거래 샘플만 보여준다. 샘플이 없으면 모델이 지어낸 "인근 유사 매물"을 내보내지 않는다 (가짜 매물 금지)
@@ -304,10 +304,8 @@ export async function POST(req) {
       result.rentPerPy = marketStats.avgRentPerPy;
       result.avgAreaPy = marketStats.avgAreaPy;
       if (marketStats.isEstimatedFromSales) { result.avgDeposit = null; result.depositRange = null; } // 보증금은 역산할 근거가 없다
-      else if (marketStats.medDep) result.avgDeposit = marketStats.medDep;
+      else if (marketStats.medDep) { result.avgDeposit = marketStats.medDep; result.depositRange = { min: marketStats.depP25, max: marketStats.depP75, unit: "만원" }; }
     }
-    // 고평가/저평가는 비슷한 면적의 전월세 실거래와 비교할 수 있을 때만 — 그 밖에는 판정하지 않는다
-    const pos = positionOf(marketStats, { myRent, myDeposit });
     result.marketPosition = pos?.label ?? null;
     result.marketPositionScore = pos?.score ?? 0;
     result.positionNote = pos ? null
@@ -333,11 +331,11 @@ export async function POST(req) {
           : `국토부 전월세 실거래 최근 3개월 ${marketStats.count}건${marketStats.similarArea ? ` — ${areaPyeong}평과 비슷한 면적(±30%)만` : ""}, 평균 ${marketStats.avgAreaPy}평`)
       : null;
 
-    result.engine = llm.provider;
+    result.engine = llm?.provider ?? null; // null = AI 설명 없이 실거래 계산만
     if (diag) result.debug = diag;
 
     // 3. 성공한 분석만 사용량 기록 (로그인 유저) — 실패·오류는 차감하지 않음
-    if (quota) {
+    if (quota && llm) {
       const now = new Date();
       const { error: usageErr } = await admin().from("ai_usage").insert({
         user_id: quota.user.id, feature: "aiPricing", year: now.getFullYear(), month: now.getMonth() + 1, used_at: now.toISOString(),

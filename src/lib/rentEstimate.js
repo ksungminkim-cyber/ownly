@@ -14,6 +14,7 @@ export const num = (v) => Number(String(v ?? 0).replace(/,/g, "").trim()) || 0;
 const toPyeong = (sqm) => (sqm > 0 ? Math.round((sqm / 3.3058) * 10) / 10 : 0);
 const r1 = (v) => Math.round(v * 10) / 10;
 const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+const byArea = (py, areaOf) => (a, b) => (py > 0 ? Math.abs(areaOf(a) - py) - Math.abs(areaOf(b) - py) : 0); // 비교 물건은 면적이 가까운 순
 const quantile = (sorted, p) => sorted[Math.floor((sorted.length - 1) * p)] ?? 0;
 
 /** 주소에 적힌 층 — "B1"·"지하" → -1, "3층" → 3, "401호" → 4, 없으면 null */
@@ -45,11 +46,11 @@ export function rentStats(rows, { areaPyeong = 0 } = {}) {
   return {
     median: quantile(rents, 0.5), avg: Math.round(mean(rents)), p25: quantile(rents, 0.25), p75: quantile(rents, 0.75),
     converted: { p25: Math.round(quantile(converted, 0.25)), p75: Math.round(quantile(converted, 0.75)) },
-    medDep: quantile(deposits, 0.5),
+    medDep: quantile(deposits, 0.5), depP25: quantile(deposits, 0.25), depP75: quantile(deposits, 0.75),
     avgRentPerPy: r1(mean(sized.map((r) => num(r.monthlyRent) / rentArea(r)))),
     avgAreaPy: r1(mean(sized.map(rentArea))),
     count: base.length, totalRows: rows.length, similarArea,
-    samples: sized.slice(0, 3).map((r) => ({
+    samples: [...sized].sort(byArea(areaPyeong, rentArea)).slice(0, 3).map((r) => ({
       type: `${r.aptNm || r.aptName || r.mhouseNm || r.houseType || r.offiNm || "인근 실거래"}${r.floor ? ` ${r.floor}층` : ""}`,
       rent: num(r.monthlyRent), deposit: num(r.deposit), areaPyeong: rentArea(r),
       note: `${r.dealYear || ""}.${String(r.dealMonth || "").padStart(2, "0")} 실거래${r.buildYear ? ` · ${r.buildYear}년 준공` : ""}`,
@@ -87,7 +88,7 @@ export function saleStats(rows, { propertyType, areaPyeong, floor = null }) {
     salesData: { medianPerPy: Math.round(quantile(perPy, 0.5)), yieldRate },
     isEstimatedFromSales: true,
     basement: isShop && floor !== null && floor < 0,
-    samples: base.slice(0, 3).map(({ r, price, py }) => ({
+    samples: [...base].sort(byArea(areaPyeong, (x) => x.py)).slice(0, 3).map(({ r, price, py }) => ({
       type: `${r.umdNm || "인근"} ${isShop ? r.buildingUse || "상가" : r.jimok || "토지"} 매매${r.floor ? ` ${r.floor}층` : ""}`,
       rent: Math.round((price * yieldRate) / 12), deposit: 0, areaPyeong: py,
       note: `${r.dealYear || ""}.${String(r.dealMonth || "").padStart(2, "0")} 매매 ${(price / 10000).toFixed(1)}억 · 수익률 ${(yieldRate * 100).toFixed(1)}% 역산`,

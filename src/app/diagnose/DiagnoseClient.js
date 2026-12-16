@@ -198,8 +198,8 @@ export default function DiagnoseClient() {
               {/* 세부 지표 */}
               <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 14 }}>
                 <InfoCard label="시장 포지션" value={report.marketPosition || report.positionNote || "비교 보류"} color={report.marketPosition ? positionColor(report.marketPosition) : "#8a8a9a"} />
-                <InfoCard label="공실 리스크 (AI 의견)" value={report.vacancyRisk || "보통"} color={riskColor(report.vacancyRisk)} />
-                <InfoCard label="가격 추세 (AI 의견)" value={report.priceTrend || "보합"} color="#5b4fcf" />
+                <InfoCard label="공실 리스크 (AI 의견)" value={report.vacancyRisk || "의견 없음"} color={riskColor(report.vacancyRisk)} />
+                <InfoCard label="가격 추세 (AI 의견)" value={report.priceTrend || "의견 없음"} color="#5b4fcf" />
               </section>
 
               {report.rentRange && (
