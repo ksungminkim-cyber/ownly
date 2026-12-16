@@ -47,7 +47,9 @@ export default function BuildingCompare() {
       const monthlyRent = occupied.reduce((s, u) => s + (Number(u.rent) || 0), 0);
       const annualRent = monthlyRent * 12;
       const totalDeposit = b.units.reduce((s, u) => s + (Number(u.dep) || 0), 0);
-      const yieldRate = totalDeposit > 0 ? ((annualRent / totalDeposit) * 100) : null;
+      // 실투자금(매입가 − 보증금) 대비 — 자산 요약·리포트와 같은 정의. 모든 호실에 매입가가 있어야 계산한다
+      const price = b.units.every(u => Number(u.purchase_price) > 0) ? b.units.reduce((s, u) => s + Number(u.purchase_price), 0) : 0;
+      const yieldRate = price > totalDeposit ? (annualRent / (price - totalDeposit)) * 100 : null;
       const expiring = occupied.filter(u => { const dl = daysLeft(u.end_date || u.end); return dl > 0 && dl <= 90; }).length;
       const unpaid = getUnpaidTenantIds(occupied, payments).size; // status "미납"은 실데이터에 기록되지 않음
       const buildingUnitIds = new Set(b.units.map(u => u.id));
@@ -146,9 +148,9 @@ export default function BuildingCompare() {
                     {b.yieldRate !== null ? (
                       <>
                         <p style={{ fontSize: 13, fontWeight: 700, color: "#5b4fcf" }}>{b.yieldRate.toFixed(1)}%</p>
-                        <p style={{ fontSize: 10, color: "#a0a0b0" }}>연/보증금</p>
+                        <p style={{ fontSize: 10, color: "#a0a0b0" }}>실투자금 대비</p>
                       </>
-                    ) : <p style={{ fontSize: 11, color: "#a0a0b0" }}>—</p>}
+                    ) : <p style={{ fontSize: 11, color: "#a0a0b0" }}>매입가 입력 시</p>}
                   </div>
                   <div style={{ textAlign: "right" }}>
                     {b.issues === 0 ? (

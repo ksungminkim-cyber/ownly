@@ -19,9 +19,9 @@ export const maxDuration = 60;
 import { createClient } from "@supabase/supabase-js";
 import { callLLM, llmConfigured, llmKeys, GROQ_MODEL, CLAUDE_MODEL } from "../../../lib/llm";
 import { fetchMolitPage } from "../../../lib/molitFetch";
+import { sendOpsAlert } from "../../../lib/opsAlert";
 
 const CRON_TOKEN = process.env.CRON_SECRET || process.env.CRON_TOKEN || "";
-const ALERT_TO = process.env.HEALTH_ALERT_EMAIL || "k.sungminkim@gmail.com";
 
 function authorized(req) {
   const auth = req.headers.get("authorization") || "";
@@ -49,18 +49,6 @@ async function loadPrevRun(sb) {
 async function saveRun(sb, props) {
   const { error } = await sb.from("events").insert({ user_id: null, event: "health_check", props });
   if (error) console.warn("[health] run log insert failed:", error.message);
-}
-
-async function sendAlert(subject, lines) {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return { skipped: true };
-  const html = `<div style="font-family:sans-serif;max-width:560px"><h2 style="color:#e8445a">${subject}</h2><pre style="background:#f5f4f0;padding:14px;border-radius:8px;white-space:pre-wrap">${lines.join("\n")}</pre><p style="font-size:12px;color:#888">ownly 헬스체크 · ${new Date().toISOString()}</p></div>`;
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ from: "온리 <noreply@ownly.kr>", to: [ALERT_TO], subject, html }),
-  });
-  return res.json().catch(() => ({}));
 }
 
 export async function GET(req) {
@@ -121,8 +109,15 @@ export async function GET(req) {
     lines.push("", `참고: LLM 모델 = groq:${GROQ_MODEL} / claude:${CLAUDE_MODEL} (src/lib/llm.js)`);
     lines.push(`확인: https://www.ownly.kr/api/health?token=... · 문서 CLAUDE.md §4 AI`);
     console.error("[health] FAIL", lines.join(" | "));
-    const r = await sendAlert(`[온리 헬스체크] ${failed.map(([n]) => n).join(", ")} 실패`, lines);
+    const r = await sendOpsAlert(`[온리 헬스체크] ${failed.map(([n]) => n).join(", ")} 실패`, lines);
     alerted = !r?.skipped;
+  }
+
+  // 1순위 AI 가 죽고 폴백으로만 도는 상태 — 기능은 살아 있으므로 실패로 치지 않되, 처음 생긴 날 한 번 알린다
+  const fellBack = (c) => /폴백 전 실패/.test(String(c?.detail || ""));
+  if (llm.ok && fellBack(llm) && !fellBack(prev?.props?.checks?.llm)) {
+    const r = await sendOpsAlert("[온리 헬스체크] AI 1순위 키가 거절되어 예비 모델로 동작 중", [llm.detail, "", "Vercel 환경변수 ANTHROPIC_API_KEY 를 새 키로 바꾸거나 삭제해 주세요. 분석 기능은 Groq 로 계속 동작합니다."]);
+    alerted = alerted || !r?.skipped;
   }
 
   if (softOnly) console.warn("[health] MOLIT soft fail (정상 코드·0건 — 메일 생략):", molit.detail);

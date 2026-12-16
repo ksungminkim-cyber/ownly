@@ -162,8 +162,8 @@ export const ADMIN_EMAILS = ["k.sungminkim@gmail.com"];
 
 // 주택 법정 전월세 전환율 = min(연 10%, 한국은행 기준금리 + 2%p) — 주택임대차보호법 제7조의2 · 시행령 제9조.
 // 기준금리가 바뀌면 아래 두 줄만 고친다 (한국은행 "기준금리 추이" 페이지에서 확인). 계산기·임대차 3법·블로그·지역 수익률 계산이 모두 이 값을 읽는다.
-export const BOK_BASE_RATE = 3.0;
-export const BOK_BASE_RATE_AS_OF = "2026-08-27";
+export const BOK_BASE_RATE = 3.25;
+export const BOK_BASE_RATE_AS_OF = "2026-11-26";
 export const LEGAL_CONVERSION_RATE = Math.min(10, BOK_BASE_RATE + 2);
 
 export function daysLeft(endDate) {

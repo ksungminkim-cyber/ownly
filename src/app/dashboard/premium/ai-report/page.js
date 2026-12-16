@@ -102,13 +102,30 @@ export default function AIReportPage() {
   // 프라이싱 탭 전용 state
   const [pInputAddr, setPInputAddr] = useState("");
   const [pPropType, setPPropType] = useState("주거");
+  const [pArea, setPArea] = useState("");
+  const [pRent, setPRent] = useState("");
+  const [pDep, setPDep]   = useState("");
   const [pLoading, setPLoading]       = useState(false);
   const [pLoadingStep, setPLoadingStep] = useState(0); // 0=지역조회 1=실거래 2=AI분석
   const [pResult, setPResult]           = useState(null);
   const [pError, setPError]             = useState("");
 
+  // 등록한 물건을 고르면 주소·유형·면적·월세·보증금을 한 번에 채운다
+  const fillFrom = (id) => {
+    const t = tenants.find((x) => String(x.id) === id);
+    if (!t) return;
+    setPInputAddr(t.addr || "");
+    setPPropType(t.sub === "오피스텔" ? "오피스텔" : propTypes.includes(t.pType) ? t.pType : "주거");
+    setPArea(t.area_pyeong ? String(t.area_pyeong) : "");
+    setPRent(Number(t.rent) > 0 ? String(t.rent) : "");
+    setPDep(t.dep != null ? String(t.dep) : "");
+    setPError("");
+  };
+  const areaNeeded = pPropType === "상가" || pPropType === "토지";
+
   const generatePricing = async () => {
     if (!pInputAddr.trim()) { setPError("주소를 입력해주세요."); return; }
+    if (areaNeeded && !(Number(pArea) > 0)) { setPError(`${pPropType}는 면적(평)을 입력해야 계산할 수 있습니다.`); return; }
     const usage = checkAiUsage("aiPricing");
     if (!usage.allowed) {
       setPError(paidPlan !== PAID_PLAN_ID
@@ -142,7 +159,7 @@ export default function AIReportPage() {
       const res = await fetch("/api/ai-pricing", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ address: pInputAddr.trim(), propertyType: pPropType, lawdCd }),
+        body: JSON.stringify({ address: pInputAddr.trim(), propertyType: pPropType, lawdCd, areaPyeong: pArea, myRent: pRent, myDeposit: pDep }),
       });
       const data = await res.json().catch(() => ({ error: `서버 오류 (${res.status})` }));
       if (!res.ok || data.error) throw new Error(data.error || `서버 오류 (${res.status})`);
@@ -190,6 +207,26 @@ export default function AIReportPage() {
                     {["주거","오피스텔"].includes(t) ? "전월세 실거래" : "매매가 역산"}
                   </span>
                 </button>
+              ))}
+            </div>
+            {tenants.length > 0 && (
+              <select value="" onChange={(e) => fillFrom(e.target.value)} aria-label="내 물건에서 불러오기"
+                style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: `1px solid ${C.border}`, fontSize: 13, color: C.navy, background: C.surface, marginBottom: 10, fontFamily: "inherit" }}>
+                <option value="">내 물건에서 불러오기</option>
+                {tenants.map((t) => <option key={t.id} value={t.id}>{t.addr}{t.name ? ` · ${t.name}` : ""}</option>)}
+              </select>
+            )}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, marginBottom: 10 }}>
+              {[
+                { l: `면적 (평)${areaNeeded ? " · 필수" : ""}`, v: pArea, set: setPArea, ph: "20" },
+                { l: "현재 월세 (만원)", v: pRent, set: setPRent, ph: "선택" },
+                { l: "보증금 (만원)", v: pDep, set: setPDep, ph: "선택" },
+              ].map((f) => (
+                <label key={f.l} style={{ fontSize: 11, fontWeight: 700, color: C.muted }}>
+                  {f.l}
+                  <input type="number" inputMode="decimal" min={0} value={f.v} onChange={(e) => f.set(e.target.value)} placeholder={f.ph}
+                    style={{ width: "100%", marginTop: 5, padding: "11px 14px", borderRadius: 12, border: `1px solid ${C.border}`, fontSize: 14, color: C.navy, background: C.faint, fontFamily: "inherit", boxSizing: "border-box", outline: "none" }} />
+                </label>
               ))}
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
@@ -267,8 +304,8 @@ export default function AIReportPage() {
 
       {/* ── 프라이싱 결과 ── */}
       {pResult && !pLoading && (() => {
-        const pos       = pResult.marketPosition || "적정";
-        const posColor  = pos === "저평가" ? C.emerald : pos === "고평가" ? C.rose : C.amber;
+        const pos       = pResult.marketPosition; // 비교할 근거가 없으면 null
+        const posColor  = !pos ? "rgba(255,255,255,0.75)" : pos === "저평가" ? C.emerald : pos === "고평가" ? C.rose : C.amber;
         const trendColor = pResult.priceTrend === "상승" ? C.emerald : pResult.priceTrend === "하락" ? C.rose : C.amber;
         const vacColor   = pResult.vacancyRisk === "낮음" ? C.emerald : pResult.vacancyRisk === "높음" ? C.rose : C.amber;
         const score = pResult.marketPositionScore || 0;
@@ -307,8 +344,8 @@ export default function AIReportPage() {
                   <p style={{ fontSize:15, fontWeight:800, lineHeight:1.6 }}>{pResult.marketSummary || pResult.trendReason || ""}</p>
                 </div>
                 <div style={{ textAlign:"center", flexShrink:0, marginLeft:20 }}>
-                  <div style={{ fontSize:24, fontWeight:900, color:posColor }}>{pos}</div>
-                  <div style={{ display:"flex", gap:3, marginTop:6, justifyContent:"center" }}>
+                  <div style={{ fontSize: pos ? 24 : 12, fontWeight: pos ? 900 : 600, color:posColor, maxWidth:120 }}>{pos || pResult.positionNote}</div>
+                  <div style={{ display: pos ? "flex" : "none", gap:3, marginTop:6, justifyContent:"center" }}>
                     {[-2,-1,0,1,2].map(i=>(
                       <div key={i} style={{ width:12,height:5,borderRadius:3, background:i<=score?posColor:"rgba(255,255,255,0.15)" }} />
                     ))}
@@ -499,7 +536,7 @@ export default function AIReportPage() {
                           padding:"1px 6px", borderRadius:10, display:"inline-block", marginTop:2
                         }}>{comp.type==="매매역산" ? "매매역산*" : comp.type}</p>}
                       </div>
-                      <p style={{ fontSize:12, color:C.muted }}>{comp.deposit?.toLocaleString() || "-"}만원</p>
+                      <p style={{ fontSize:12, color:C.muted }}>{comp.deposit ? `${comp.deposit.toLocaleString()}만원` : "-"}</p>
                       <div>
                         <div style={{ background:`${C.indigo}10`, borderRadius:8, padding:"3px 8px", marginBottom:3 }}>
                           <p style={{ fontSize:11, fontWeight:800, color:C.indigo }}>{rentPerPy}만원/평</p>
@@ -522,11 +559,11 @@ export default function AIReportPage() {
                 <p style={{ fontSize:12, fontWeight:800, color:C.navy, marginBottom:10 }}>💡 시장 정보</p>
                 <div style={{ display:"flex", gap:16, marginBottom:10 }}>
                   <div>
-                    <p style={{ fontSize:10, color:C.muted, marginBottom:3 }}>가격 추세</p>
+                    <p style={{ fontSize:10, color:C.muted, marginBottom:3 }}>가격 추세 (AI 의견)</p>
                     <p style={{ fontSize:13, fontWeight:800, color:trendColor }}>{pResult.priceTrend}</p>
                   </div>
                   <div>
-                    <p style={{ fontSize:10, color:C.muted, marginBottom:3 }}>공실 리스크</p>
+                    <p style={{ fontSize:10, color:C.muted, marginBottom:3 }}>공실 리스크 (AI 의견)</p>
                     <p style={{ fontSize:13, fontWeight:800, color:vacColor }}>{pResult.vacancyRisk}</p>
                   </div>
                 </div>

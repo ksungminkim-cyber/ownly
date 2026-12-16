@@ -318,10 +318,10 @@ function DepositReturnCalc() {
   const [repair, setRepair] = useState(0);
   const [months, setMonths] = useState(0);
 
-  const lateRate    = 0.12;
-  const lateAmount  = Math.round(dep * (lateRate / 12) * months);
+  const lateRate    = 0.05; // 민법 제379조 법정이율. 연 12%는 소송촉진법 — 소장이 송달된 다음 날부터다
   const deductions  = unpaid + repair;
   const returnAmt   = Math.max(0, dep - deductions);
+  const lateAmount  = Math.round(returnAmt * (lateRate / 12) * months);
   const netReturn   = Math.max(0, returnAmt + lateAmount);
 
   return (
@@ -340,7 +340,7 @@ function DepositReturnCalc() {
               <span style={{ fontSize:12, color:C.muted }}>개월</span>
             </div>
           </div>
-          <p style={{ fontSize:11, color:C.muted }}>연체이율 연 12% (상사법정이율) 적용</p>
+          <p style={{ fontSize:11, color:C.muted }}>민법 법정이율 연 5% 적용 (공제 후 금액 기준)</p>
         </div>
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
@@ -362,7 +362,7 @@ function DepositReturnCalc() {
           <ResultRow label="수리비 공제"    value={"-"+repair.toLocaleString()+"만원"} color={C.rose} />
           <ResultRow label="반환 보증금"    value={returnAmt.toLocaleString()+"만원"} bold separator />
           {months > 0 && (
-            <ResultRow label={`연체이자 (${months}개월 × 연12%)`} value={"+"+lateAmount.toLocaleString()+"만원"} color={C.amber} />
+            <ResultRow label={`연체이자 (${months}개월 × 연 5%)`} value={"+"+lateAmount.toLocaleString()+"만원"} color={C.amber} />
           )}
           {months > 0 && (
             <ResultRow label="최종 반환액" value={netReturn.toLocaleString()+"만원"} color={C.emerald} bold separator />
@@ -372,7 +372,8 @@ function DepositReturnCalc() {
           <p style={{ fontSize:12, fontWeight:700, color:C.amber, marginBottom:6 }}>⚖️ 법적 기준</p>
           <p style={{ fontSize:12, color:C.muted, lineHeight:1.8 }}>
             • 보증금 반환 기한: 퇴거일로부터 즉시<br/>
-            • 연체이율: 연 12% (상사법정이율)<br/>
+            • 지연이자: 민법 법정이율 연 5%, 소송이 제기되면 소장 송달 다음 날부터 연 12%<br/>
+            • 임차인이 집을 비워 준 다음부터 붙습니다 (반환과 인도는 동시이행)<br/>
             • 미반환 시 임차인은 내용증명 → 소송 가능
           </p>
         </div>

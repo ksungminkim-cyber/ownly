@@ -14,6 +14,7 @@ export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { KAKAOPAY_BASE, KAKAOPAY_CID, KAKAOPAY_SECRET, authHeaders, adminClient, PLAN_PRICE_KRW, fmtKakaoError, cycleAmount, itemNameFor, nextPeriodDate } from "../_helpers";
 import { GRACE_DAYS, normalizePlan } from "../../../../../lib/plan";
+import { sendOpsAlert } from "../../../../../lib/opsAlert";
 
 const RENEWAL_TOKEN = process.env.BILLING_RENEWAL_TOKEN || "";
 const CRON_SECRET = process.env.CRON_SECRET || "";
@@ -169,6 +170,17 @@ async function handle(req, body) {
       // 네트워크 예외: 선점으로 next_payment_at=내일 → 자동 재시도
       results.push({ user_id: sub.user_id, ok: false, error: e.message });
     }
+  }
+
+  // 청구·해지가 있었던 날만 운영자에게 결과 메일 (건너뛴 건만 있으면 보내지 않음). 메일 실패가 결제 결과를 바꾸지 않는다
+  const acted = results.filter((r) => !r.skipped);
+  if (acted.length > 0) {
+    const bad = acted.filter((r) => !r.ok);
+    await sendOpsAlert(
+      bad.length ? `[온리 정기결제] 실패·해지 ${bad.length}건 — 확인 필요` : `[온리 정기결제] ${acted.length}건 결제 완료`,
+      acted.map((r) => `${r.user_id.slice(0, 8)} · ${r.ok ? `${r.amount.toLocaleString()}원 결제 완료` : r.cancelled ? `${PAST_DUE_MAX_DAYS}일 동안 결제되지 않아 해지` : `결제 실패 — ${r.error || r.message || "사유 미상"} (내일 자동 재시도)`}`),
+      { ok: bad.length === 0 },
+    ).catch((e) => console.error("[renewal] alert failed:", e?.message));
   }
 
   return NextResponse.json({ processed: results.length, results });

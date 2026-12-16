@@ -13,6 +13,7 @@ import { callLLM, extractJson, llmConfigured } from "../../../lib/llm";
 import { PLANS, PAID_PLAN_ID } from "../../../lib/constants";
 import { entitlementsOf } from "../../../lib/plan";
 import { internalHeaders } from "../../../lib/ratelimit";
+import { rentStats, saleStats, positionOf, floorOf, SHOP_YIELD_SOURCE } from "../../../lib/rentEstimate";
 
 const admin = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -75,113 +76,8 @@ async function fetchMolitRows(type, lawdCd, base = SITE_BASE, diag = null, numMo
   return perMonth.flat();
 }
 
-// 임대 데이터 통계 — 월세(monthlyRent) > 0인 행만 + 면적 기반 평당 월세 집계
-// MOLIT 숫자 필드는 "57,700" 처럼 천 단위 콤마가 포함됨 → 콤마 제거 후 숫자화 (아니면 NaN 으로 전부 탈락)
-const num = (v) => Number(String(v ?? 0).replace(/,/g, "").trim()) || 0;
-
-function analyzeRentRows(rows) {
-  // 면적 읽기 유틸 (MOLIT: excluUseAr = 전용면적㎡, totalFloorAr = 단독주택 연면적)
-  const areaSqm = (r) => num(r.excluUseAr || r.totalFloorAr || r.bldArea || 0);
-  const toPyeong = (sqm) => sqm > 0 ? Math.round(sqm / 3.3058 * 10) / 10 : 0;
-
-  const monthly = rows.map(r => num(r.monthlyRent)).filter(v => v > 0).sort((a, b) => a - b);
-  if (monthly.length === 0) return null;
-  const median = monthly[Math.floor(monthly.length / 2)];
-  const avg = Math.round(monthly.reduce((s, v) => s + v, 0) / monthly.length);
-  const p25 = monthly[Math.floor(monthly.length * 0.25)];
-  const p75 = monthly[Math.floor(monthly.length * 0.75)];
-
-  const deposits = rows.filter(r => num(r.monthlyRent) > 0).map(r => num(r.deposit)).filter(v => v > 0).sort((a, b) => a - b);
-  const medDep = deposits.length > 0 ? deposits[Math.floor(deposits.length / 2)] : 0;
-
-  // 평당 월세 — 월세·면적 모두 유효한 행만 사용
-  const rentPerPyList = rows
-    .map(r => ({ rent: num(r.monthlyRent), py: toPyeong(areaSqm(r)) }))
-    .filter(x => x.rent > 0 && x.py > 0)
-    .map(x => x.rent / x.py);
-  const avgRentPerPy = rentPerPyList.length > 0
-    ? Math.round(rentPerPyList.reduce((s, v) => s + v, 0) / rentPerPyList.length * 10) / 10
-    : 0;
-
-  const pyList = rows.map(r => toPyeong(areaSqm(r))).filter(v => v > 0);
-  const avgAreaPy = pyList.length > 0
-    ? Math.round(pyList.reduce((s, v) => s + v, 0) / pyList.length * 10) / 10
-    : 0;
-
-  // 샘플 comparables — 실제 MOLIT 3건 골라서 반환 (면적·월세·보증금 포함)
-  const samples = rows
-    .filter(r => num(r.monthlyRent) > 0 && areaSqm(r) > 0)
-    .slice(0, 3)
-    .map(r => ({
-      type: `${r.aptNm || r.aptName || r.mhouseNm || r.houseType || r.offiNm || "인근 실거래"}${r.floor ? ` ${r.floor}층` : ""}`,
-      rent: num(r.monthlyRent),
-      deposit: num(r.deposit),
-      areaPyeong: toPyeong(areaSqm(r)),
-      note: `${r.dealYear || ""}.${String(r.dealMonth || "").padStart(2, "0")} 실거래 · ${r.buildYear ? `${r.buildYear}년 준공` : ""}`.trim(),
-    }));
-
-  return { median, avg, p25, p75, medDep, avgRentPerPy, avgAreaPy, count: monthly.length, rentCount: monthly.length, totalRows: rows.length, samples };
-}
-
-// 매매 데이터 통계 — 상가/토지는 전월세 데이터가 없으므로 매매가로 임대료 역산
-function analyzeTradeRows(rows, propertyType) {
-  // 면적 읽기: 상가는 bldArea (건축면적), 토지는 dealArea (거래면적)
-  const areaSqm = (r) => Number(String(r.bldArea || r.buildingAr || r.dealArea || r.plottageAr || 0).replace(/,/g, "").trim());
-  const toPyeong = (sqm) => sqm > 0 ? Math.round(sqm / 3.3058 * 10) / 10 : 0;
-
-  const prices = rows.map(r => Number(String(r.dealAmount || "0").replace(/,/g, "").trim())).filter(v => v > 0).sort((a, b) => a - b);
-  if (prices.length === 0) return null;
-
-  const median = prices[Math.floor(prices.length / 2)];
-  const avg = Math.round(prices.reduce((s, v) => s + v, 0) / prices.length);
-
-  // Cap Rate: 상가 5%, 토지 2%, 기타 4%
-  const capRate = propertyType === "상가" ? 0.05 : propertyType === "토지" ? 0.02 : 0.04;
-  const estimatedMonthlyRent = Math.round((median * capRate) / 12);
-  const estimatedDeposit = estimatedMonthlyRent * 10;
-
-  // 면적 통계 (평당 역산)
-  const pyList = rows.map(r => toPyeong(areaSqm(r))).filter(v => v > 0);
-  const avgAreaPy = pyList.length > 0
-    ? Math.round(pyList.reduce((s, v) => s + v, 0) / pyList.length * 10) / 10
-    : 0;
-  const avgRentPerPy = avgAreaPy > 0 ? Math.round(estimatedMonthlyRent / avgAreaPy * 10) / 10 : 0;
-
-  // 샘플 comparables — 실제 매매 3건으로 월세 역산
-  const samples = rows
-    .filter(r => Number(String(r.dealAmount || "0").replace(/,/g, "").trim()) > 0 && areaSqm(r) > 0)
-    .slice(0, 3)
-    .map(r => {
-      const price = Number(String(r.dealAmount || "0").replace(/,/g, "").trim());
-      const py = toPyeong(areaSqm(r));
-      return {
-        type: `${r.bldNm || r.aptNm || "인근 매매 실거래"}${r.floor ? ` ${r.floor}층` : ""}`,
-        rent: Math.round((price * capRate) / 12),
-        deposit: Math.round((price * capRate) / 12) * 10,
-        areaPyeong: py,
-        note: `매매 ${(price/10000).toFixed(1)}억 기반 추정 · 수익률 ${(capRate*100).toFixed(1)}%`,
-      };
-    });
-
-  return {
-    median: estimatedMonthlyRent,
-    avg: estimatedMonthlyRent,
-    p25: Math.round((prices[Math.floor(prices.length * 0.25)] * capRate) / 12),
-    p75: Math.round((prices[Math.floor(prices.length * 0.75)] * capRate) / 12),
-    medDep: estimatedDeposit,
-    avgRentPerPy,
-    avgAreaPy,
-    count: prices.length,
-    rentCount: 0,
-    totalRows: rows.length,
-    salesData: { medianPrice: median, avgPrice: avg, capRate },
-    isEstimatedFromSales: true,
-    samples,
-  };
-}
-
 // 유형별 MOLIT 데이터 집계
-async function fetchMarketData(propertyType, lawdCd, base, diag) {
+async function fetchMarketData(propertyType, lawdCd, base, diag, { areaPyeong, floor }) {
   if (propertyType === "주거") {
     // 아파트 + 빌라 + 단독 임대 합산
     const [apt, villa, house] = await Promise.all([
@@ -190,24 +86,24 @@ async function fetchMarketData(propertyType, lawdCd, base, diag) {
       fetchMolitRows("house_rent", lawdCd, base, diag),
     ]);
     const all = [...apt, ...villa, ...house];
-    const stats = analyzeRentRows(all);
+    const stats = rentStats(all, { areaPyeong });
     return stats ? { ...stats, source: "apt+villa+house rent", hasRealData: true } : null;
   }
   if (propertyType === "오피스텔") {
     const rows = await fetchMolitRows("offi_rent", lawdCd, base, diag);
-    const stats = analyzeRentRows(rows);
+    const stats = rentStats(rows, { areaPyeong });
     return stats ? { ...stats, source: "offi_rent", hasRealData: true } : null;
   }
   if (propertyType === "상가") {
     // 월세 데이터 없음 → 상업·업무용 매매가 기반 역산
     const rows = await fetchMolitRows("nrg_trade", lawdCd, base, diag);
-    const stats = analyzeTradeRows(rows, "상가");
-    return stats ? { ...stats, source: "nrg_trade (sales→rent estimate)", hasRealData: true } : null;
+    const stats = saleStats(rows, { propertyType, areaPyeong, floor });
+    return stats ? { ...stats, source: "상업·업무용 매매 실거래", hasRealData: true } : null;
   }
   if (propertyType === "토지") {
     const rows = await fetchMolitRows("land_trade", lawdCd, base, diag);
-    const stats = analyzeTradeRows(rows, "토지");
-    return stats ? { ...stats, source: "land_trade (sales→rent estimate)", hasRealData: true } : null;
+    const stats = saleStats(rows, { propertyType, areaPyeong });
+    return stats ? { ...stats, source: "토지 매매 실거래", hasRealData: true } : null;
   }
   return null;
 }
@@ -215,6 +111,7 @@ async function fetchMarketData(propertyType, lawdCd, base, diag) {
 function buildPricingPrompt(address, propertyType, marketStats, options = {}) {
   const myRentHint = options.myRent ? `임대인이 입력한 현재 월세: ${options.myRent}만원` : "";
   const myAreaHint = options.areaPyeong ? `전용면적: ${options.areaPyeong}평` : "";
+  const sales = marketStats?.isEstimatedFromSales;
 
   const dataBlock = marketStats
     ? `
@@ -224,10 +121,10 @@ function buildPricingPrompt(address, propertyType, marketStats, options = {}) {
 - 월세 중위값: ${marketStats.median.toLocaleString()}만원
 - 월세 평균: ${marketStats.avg.toLocaleString()}만원
 - 25%~75% 구간: ${marketStats.p25}~${marketStats.p75}만원
-- 중위 보증금: ${marketStats.medDep.toLocaleString()}만원
-- 평균 전용면적: ${marketStats.avgAreaPy || "집계 불가"}평
+${sales ? "" : `- 중위 보증금: ${marketStats.medDep.toLocaleString()}만원\n`}- 표본 평균 면적: ${marketStats.avgAreaPy || "집계 불가"}평
 - 평당 월세 (계산값): ${marketStats.avgRentPerPy || "집계 불가"}만원/평
-${marketStats.isEstimatedFromSales ? `- ⚠️ 매매 실거래(중위 ${marketStats.salesData.medianPrice.toLocaleString()}만원)에 수익률 ${(marketStats.salesData.capRate*100).toFixed(1)}%를 적용해 역산한 추정치` : ""}
+${sales ? `- ⚠️ 위 월세는 평당 매매가(중위 ${marketStats.salesData.medianPerPy.toLocaleString()}만원) × 면적 × 연 수익률 ${(marketStats.salesData.yieldRate * 100).toFixed(1)}%로 역산한 추정치이며, 보증금 없이 전부 월세로 받는 경우입니다. 실제 임대료는 층·위치·업종에 따라 크게 다릅니다.
+- 현재 월세가 높다·낮다고 단정하거나 인상·인하를 권하지 마세요. 확인할 조건(같은 건물 다른 호실, 1층 대비 층, 관리비·부가세, 보증금)을 안내하세요.${marketStats.basement ? "\n- 이 물건은 지하인데 표본은 지상 거래입니다. 지하는 통상 이보다 낮다고 안내하세요." : ""}` : ""}
 
 **중요**: 위 실제 수치를 근거로 답하세요. comparables는 반드시 areaPyeong(전용면적 평) 포함.`
     : `
@@ -235,7 +132,7 @@ ${marketStats.isEstimatedFromSales ? `- ⚠️ 매매 실거래(중위 ${marketS
 일반 시장 지식에 근거해 **추정치**로 분석하되, 보수적으로 수치를 제시하세요.`;
 
   return `당신은 15년 경력의 한국 부동산 임대료 전문 감정평가사입니다.
-아래 주소의 2026년 현재 시점 적정 임대료를 추정하세요.
+아래 주소의 ${new Date().getFullYear()}년 현재 시점 적정 임대료를 추정하세요.
 
 주소: "${address}"
 물건 유형: ${propertyType}
@@ -244,7 +141,7 @@ ${myAreaHint}
 ${dataBlock}
 
 추정 방법:
-1) 실거래 데이터가 있으면 그 수치를 기반으로 ±10% 범위 내에서 판단
+1) 실거래 데이터가 있으면 월세 범위는 위 25%~75% 구간을 그대로 쓰고, 설명에 다른 금액을 새로 만들지 않기
 2) 없으면 일반 시장 지식 + 지역 특성으로 추정
 3) 상가라면 1층 vs 상층, 유동인구, 주차, 간판 노출도를 반영
 4) 토지라면 용도지역·도로 접면을 기반으로 농지·주차장 수준 임대료 범위
@@ -330,8 +227,15 @@ export async function POST(req) {
       }
     }
 
-    const { address, propertyType = "주거", lawdCd, myRent, areaPyeong } = await req.json();
+    const body = await req.json();
+    const { address, propertyType = "주거", lawdCd } = body;
     if (!address) return Response.json({ error: "주소를 입력해주세요." }, { status: 400 });
+    const myRent = Number(body.myRent) || 0, areaPyeong = Number(body.areaPyeong) || 0;
+    const myDeposit = body.myDeposit == null || body.myDeposit === "" ? null : Number(body.myDeposit) || 0;
+    // 상가·토지는 평당 매매가에 면적을 곱해 계산하므로 면적 없이는 답을 낼 수 없다
+    if (["상가", "토지"].includes(propertyType) && !(areaPyeong > 0)) {
+      return Response.json({ error: `${propertyType}는 면적(평)을 입력해야 계산할 수 있습니다.`, code: "area_required" }, { status: 400 });
+    }
     // 내부 MOLIT 프록시 호출용 베이스 — 현재 배포 호스트 우선 (프리뷰·로컬에서도 동작)
     const host = req.headers.get("host") || "";
     const reqBase = host ? `${host.includes("localhost") ? "http" : "https"}://${host}` : SITE_BASE;
@@ -343,7 +247,7 @@ export async function POST(req) {
     let marketStats = null;
     if (lawdCd) {
       try {
-        marketStats = await fetchMarketData(propertyType, lawdCd, reqBase, diag);
+        marketStats = await fetchMarketData(propertyType, lawdCd, reqBase, diag, { areaPyeong, floor: floorOf(address) });
       } catch (e) {
         console.warn("MOLIT fetch 실패:", e.message);
       }
@@ -393,13 +297,22 @@ export async function POST(req) {
     // 비교 물건은 실거래 샘플만 보여준다. 샘플이 없으면 모델이 지어낸 "인근 유사 매물"을 내보내지 않는다 (가짜 매물 금지)
     result.comparables = marketStats?.samples?.length ? marketStats.samples : [];
 
-    // 평당 월세 — AI 값이 이상하거나 비어있으면 실측값으로 덮어씀
-    if (marketStats?.avgRentPerPy && (!result.rentPerPy || result.rentPerPy <= 0 || result.rentPerPy > 200)) {
+    // 실거래 통계가 있으면 금액은 모델 값이 아니라 계산값을 쓴다
+    if (marketStats) {
+      result.rentRange = { min: marketStats.p25, max: marketStats.p75, unit: "만원/월" };
+      result.avgRent = marketStats.median;
       result.rentPerPy = marketStats.avgRentPerPy;
-    }
-    if (marketStats?.avgAreaPy && !result.avgAreaPy) {
       result.avgAreaPy = marketStats.avgAreaPy;
+      if (marketStats.isEstimatedFromSales) { result.avgDeposit = null; result.depositRange = null; } // 보증금은 역산할 근거가 없다
+      else if (marketStats.medDep) result.avgDeposit = marketStats.medDep;
     }
+    // 고평가/저평가는 비슷한 면적의 전월세 실거래와 비교할 수 있을 때만 — 그 밖에는 판정하지 않는다
+    const pos = positionOf(marketStats, { myRent, myDeposit });
+    result.marketPosition = pos?.label ?? null;
+    result.marketPositionScore = pos?.score ?? 0;
+    result.positionNote = pos ? null
+      : marketStats?.isEstimatedFromSales ? "매매가 역산이라 판정하지 않음"
+      : !marketStats || (myRent && areaPyeong) ? "비교할 실거래 부족" : "월세·면적 입력 시 비교";
 
     // 메타데이터 추가
     result.address = address;
@@ -416,8 +329,8 @@ export async function POST(req) {
     } : null;
     result.dataNote = marketStats
       ? (marketStats.isEstimatedFromSales
-          ? `📊 ${marketStats.source.split(" ")[0]} 실거래 ${marketStats.totalRows}건의 매매가를 기반으로 수익률 역산 (${propertyType} 월세 실거래 미공개)`
-          : `📊 국토부 실거래 ${marketStats.totalRows}건 (유효 ${marketStats.count}건, 평균 ${marketStats.avgAreaPy}평) 분석`)
+          ? `${propertyType}는 월세 실거래가 공개되지 않아, 최근 3개월 ${marketStats.source} ${marketStats.count}건${marketStats.basis ? `(${marketStats.basis})` : ""}의 평당 매매가 × ${areaPyeong}평 × 연 ${(marketStats.salesData.yieldRate * 100).toFixed(1)}%로 역산했습니다. 보증금 없이 전부 월세로 받는 경우의 값입니다. 수익률은 ${propertyType === "상가" ? SHOP_YIELD_SOURCE + "한 값" : "공식 통계가 없어 가정한 값"}입니다.${marketStats.basement ? " 표본은 지상 거래라 지하는 이보다 낮은 것이 보통입니다." : ""}`
+          : `국토부 전월세 실거래 최근 3개월 ${marketStats.count}건${marketStats.similarArea ? ` — ${areaPyeong}평과 비슷한 면적(±30%)만` : ""}, 평균 ${marketStats.avgAreaPy}평`)
       : null;
 
     result.engine = llm.provider;

@@ -52,6 +52,7 @@ export default function DiagnoseClient() {
     const A = typeof o.addr === "string" ? o.addr : addr, PT = o.pType || pType;
     const R = typeof o.myRent === "string" ? o.myRent : myRent, AR = typeof o.areaPy === "string" ? o.areaPy : areaPy;
     if (!A.trim()) { setErr("주소를 입력해주세요"); return; }
+    if ((PT === "상가" || PT === "토지") && !(Number(AR) > 0)) { setErr(`${PT}는 면적(평)을 입력해야 계산할 수 있습니다`); return; }
     trackToolAction("diagnose", "analysis_requested", { property_type: PT, has_rent: !!R, has_area: !!AR });
     setErr(""); setLoading(true); setReport(null);
     try {
@@ -150,7 +151,7 @@ export default function DiagnoseClient() {
                 style={{ width: "100%", padding: "11px 13px", fontSize: 14, color: "#1a2744", background: "#f8f7f4", border: "1px solid #ebe9e3", borderRadius: 9, outline: "none", boxSizing: "border-box" }} />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#6a6a7a", marginBottom: 6 }}>전용면적 (평) <span style={{ color: "#8a8a9a", fontWeight: 500 }}>선택</span></label>
+              <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#6a6a7a", marginBottom: 6 }}>전용면적 (평) <span style={{ color: "#8a8a9a", fontWeight: 500 }}>{pType === "상가" || pType === "토지" ? "필수" : "선택"}</span></label>
               <input type="number" value={areaPy} onChange={e => setAreaPy(e.target.value)} placeholder="20"
                 style={{ width: "100%", padding: "11px 13px", fontSize: 14, color: "#1a2744", background: "#f8f7f4", border: "1px solid #ebe9e3", borderRadius: 9, outline: "none", boxSizing: "border-box" }} />
             </div>
@@ -196,9 +197,9 @@ export default function DiagnoseClient() {
               <>
               {/* 세부 지표 */}
               <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 14 }}>
-                <InfoCard label="시장 포지션" value={report.marketPosition || "적정"} color={positionColor(report.marketPosition)} />
-                <InfoCard label="공실 리스크" value={report.vacancyRisk || "보통"} color={riskColor(report.vacancyRisk)} />
-                <InfoCard label="가격 추세" value={report.priceTrend || "보합"} color="#5b4fcf" />
+                <InfoCard label="시장 포지션" value={report.marketPosition || report.positionNote || "비교 보류"} color={report.marketPosition ? positionColor(report.marketPosition) : "#8a8a9a"} />
+                <InfoCard label="공실 리스크 (AI 의견)" value={report.vacancyRisk || "보통"} color={riskColor(report.vacancyRisk)} />
+                <InfoCard label="가격 추세 (AI 의견)" value={report.priceTrend || "보합"} color="#5b4fcf" />
               </section>
 
               {report.rentRange && (
@@ -207,14 +208,14 @@ export default function DiagnoseClient() {
                   <p style={{ fontSize: 22, fontWeight: 900, color: "#1a2744" }}>
                     {report.rentRange.min}~{report.rentRange.max}<span style={{ fontSize: 14, color: "#8a8a9a", fontWeight: 600, marginLeft: 4 }}>만원/월</span>
                   </p>
-                  {report.avgRent && <p style={{ fontSize: 12, color: "#8a8a9a", marginTop: 4 }}>평균 {report.avgRent}만원 · 보증금 {report.avgDeposit?.toLocaleString() || "-"}만원</p>}
+                  {report.avgRent && <p style={{ fontSize: 12, color: "#8a8a9a", marginTop: 4 }}>중간값 {report.avgRent}만원{report.avgDeposit ? ` · 보증금 ${report.avgDeposit.toLocaleString()}만원` : ""}</p>}
                 </section>
               )}
 
               <section style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 12, padding: "16px 18px", marginBottom: 14 }}>
                 <p style={{ fontSize: 12.5, fontWeight: 800, color: "#1a2744", marginBottom: 6 }}>이 결과를 읽는 방법</p>
                 <p style={{ fontSize: 12, color: "#6a6a7a", lineHeight: 1.7, margin: 0 }}>
-                  적정 임대료 범위는 동일 지역·유형의 공개 실거래를 비교한 참고값입니다. 보증금, 면적, 층·관리 상태, 계약 조건에 따라 달라질 수 있으므로 실제 계약 전에는 개별 거래 조건을 확인해 주세요.
+                  적정 임대료 범위는 동일 지역·유형의 공개 실거래로 계산한 참고값이며, 상가·토지는 매매가에서 역산합니다. 보증금, 면적, 층·관리 상태, 계약 조건에 따라 달라질 수 있으므로 실제 계약 전에는 개별 거래 조건을 확인해 주세요.
                 </p>
               </section>
 

@@ -193,7 +193,7 @@ function LeaseHistoryTab({ tenants, contracts }) {
                             {[
                               { l: "월세", v: `${h.rent.toLocaleString()}만원`, c: "#0fa573" },
                               { l: "보증금", v: h.dep > 0 ? `${h.dep.toLocaleString()}만원` : "—", c: "#1a2744" },
-                              { l: "수익률", v: h.dep > 0 ? `${((h.rent * 12 / h.dep) * 100).toFixed(1)}%` : "—", c: h.dep > 0 && (h.rent * 12 / h.dep) * 100 >= 5 ? "#0fa573" : "#e8960a" },
+                              { l: "연 월세", v: `${(h.rent * 12).toLocaleString()}만원`, c: "#1a2744" },
                             ].map(k => (
                               <div key={k.l} style={{ background: "#fff", borderRadius: 8, padding: "6px 10px" }}>
                                 <p style={{ fontSize: 12, color: "#8a8a9a", fontWeight: 700, marginBottom: 2 }}>{k.l}</p>

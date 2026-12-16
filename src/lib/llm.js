@@ -84,6 +84,18 @@ async function callGroq({ system, user, maxTokens, json, temperature }) {
   } finally { clearTimeout(timer); }
 }
 
+// 일시 오류(JSON 생성 실패·5xx·순간 한도)는 곧바로 다시 부르면 대개 성공한다. 오래 걸린 실패는 라우트 제한(60초)을 넘기므로 재시도하지 않는다.
+async function callGroqRetry(args) {
+  const t0 = Date.now();
+  try { return await callGroq(args); }
+  catch (e) {
+    if (Date.now() - t0 > 12_000) throw e;
+    console.warn("[llm] groq retry:", e?.message);
+    await new Promise((r) => setTimeout(r, 1200));
+    return callGroq(args);
+  }
+}
+
 /**
  * LLM 호출 — 키가 있는 제공자 순으로 시도하고, 실패하면 다음 제공자로 폴백.
  * @param {object} o
@@ -99,7 +111,7 @@ async function callGroq({ system, user, maxTokens, json, temperature }) {
 export async function callLLM({ system, user, json = false, maxTokens = 2000, effort = "low", temperature = 0.3, freeOnly = false }) {
   const chain = [];
   if (ANTHROPIC_KEY && !freeOnly) chain.push(() => callClaude({ system, user, maxTokens, effort, json }));
-  if (GROQ_KEY) chain.push(() => callGroq({ system, user, maxTokens, json, temperature }));
+  if (GROQ_KEY) chain.push(() => callGroqRetry({ system, user, maxTokens, json, temperature }));
   if (chain.length === 0) throw new Error("AI API 키가 설정되지 않았습니다 (ANTHROPIC_API_KEY 또는 GROQ_API_KEY)");
 
   let lastErr;

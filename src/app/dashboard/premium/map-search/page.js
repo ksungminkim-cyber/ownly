@@ -388,7 +388,7 @@ function MapSearchContent() {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
             <h1 style={{ fontSize: 22, fontWeight: 900, color: "var(--text)", letterSpacing: "-.4px" }}>주변 매물 조회</h1>
-            <span style={{ fontSize: 10, fontWeight: 800, color: "#c9920a", background: "rgba(201,146,10,0.12)", padding: "3px 8px", borderRadius: 6 }}>PRO</span>
+            <span style={{ fontSize: 10, fontWeight: 800, color: "#c9920a", background: "rgba(201,146,10,0.12)", padding: "3px 8px", borderRadius: 6 }}>플러스</span>
           </div>
           <p style={{ fontSize: 13, color: C.muted }}>국토부 실거래 · 유형별 자동 조회 기간 · 내 물건 주변 시세 비교</p>
         </div>
