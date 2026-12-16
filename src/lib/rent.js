@@ -19,6 +19,13 @@ export function rentDue(t) {
   return isVatSeparate(t) ? Math.round(rent + rent / 10) : rent;
 }
 
+// 관리비만 받는 상가(월세 0, 보증금·관리비 있음) — 관리비를 그 달 청구액으로 보고 미납·알림을 판정한다 (2026-12-16).
+// 상가만: 주거는 수금 현황에 관리비 납부를 기록하는 칸이 없어 미납이 영영 풀리지 않는다. 보증금도 0 이면 월세 미입력 물건(unpaid.js rentMissing)이라 제외.
+export const feeOnly = (t) => (t?.pType ?? t?.p_type) === "상가" && !(Number(t.rent) > 0) && Number(t.maintenance) > 0 && Number(t.dep ?? t.deposit) > 0;
+// 그 달 청구액(만원)과 완납 여부 — 관리비만 받는 상가는 관리비, 나머지는 월세 기준. p 는 그 회차 payments 행(없으면 undefined)
+export const cycleDue = (t) => (feeOnly(t) ? Number(t.maintenance) : rentDue(t));
+export const cyclePaid = (t, p) => (feeOnly(t) ? Boolean(p?.maintenance_paid) : p?.status === "paid");
+
 // 만원 단위 금액 표기: 3900 → "3,900만", 13500 → "1억 3,500만"
 export function fmtManwon(v) {
   const n = Math.round(Number(v) || 0);

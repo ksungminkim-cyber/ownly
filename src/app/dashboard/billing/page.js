@@ -137,10 +137,10 @@ export default function BillingPage() {
           <div style={{ marginTop: 14, padding: "12px 14px", background: "rgba(232,68,90,0.07)", border: "1px solid rgba(232,68,90,0.25)", borderRadius: 10 }}>
             <p style={{ fontSize: 12, color: "#e8445a", fontWeight: 700, marginBottom: 5 }}>⚠️ 자동 결제에 실패했습니다</p>
             <p style={{ fontSize: 11, color: "#6a6a7a", lineHeight: 1.6, marginBottom: 10 }}>
-              카드 유효기간·한도·잔액을 확인해주세요. 프리미엄 기능이 일시 중단된 상태입니다.
-              결제를 재시도하려면 아래 버튼을 눌러 새 카드로 다시 구독해주세요.
+              카카오페이에 등록한 카드의 유효기간·한도나 머니 잔액을 확인해주세요. 하루 한 번씩 자동으로 다시 결제하며, 7일 안에 결제되지 않으면 구독이 해지됩니다.
+              다른 결제 수단으로 바꾸려면 아래 버튼에서 다시 결제해주세요.
             </p>
-            <button onClick={() => router.push("/dashboard/pricing")}
+            <button onClick={() => router.push("/dashboard/checkout/plus")}
               style={{ padding: "9px 16px", borderRadius: 10, border: "none", background: "#e8445a", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
               결제 재시도 →
             </button>

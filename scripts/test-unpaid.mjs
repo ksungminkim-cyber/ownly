@@ -4,7 +4,7 @@ process.env.TZ = "Asia/Seoul";
 import assert from "node:assert/strict";
 
 const { dueCycle, getUnpaidTenantIds } = await import("../src/lib/unpaid.js");
-const { autoAlimtalkTargets, TEMPLATE_MAP } = await import("../src/lib/alimtalk.js");
+const { autoAlimtalkTargets, buildVariables, TEMPLATE_MAP } = await import("../src/lib/alimtalk.js");
 
 const at = (iso) => new Date(`${iso}+09:00`); // KST 시각
 const T = (o = {}) => ({ id: "t1", name: "김세입", address: "서울 마포구 합정동 1-1 201호", phone: "010-1234-5678", rent: 50, pay_day: 5, status: "정상", created_at: "2026-06-01T00:00:00Z", ...o });
@@ -96,6 +96,41 @@ test("납부일 뒤에 등록했거나 월세를 넣은 물건은 그 회차 독
 test("납부일 전날 안내(upcoming)는 그대로 — 내일이 납부일이면 보낸다", () => {
   const r = autoAlimtalkTargets({ tenants: [T()], payments: [], logs: [], settings: { upcoming: true, unpaid: true }, now: at("2026-12-04T09:00:00").getTime() });
   assert.deepEqual(r.map((x) => x.tab), ["upcoming"]);
+});
+
+// ── 관리비만 받는 상가 (월세 0) ──
+const F = (o = {}) => T({ rent: 0, maintenance: 12, p_type: "상가", deposit: 3500, ...o });              // DB 형태
+const FA = (o = {}) => T({ rent: 0, maintenance: 12, pType: "상가", dep: 3500, ...o });                  // 앱 형태
+const feeRow = (o) => ({ tenant_id: "t1", year: 2026, month: 12, status: "unpaid", ...o });
+test("관리비만 받는 상가 — 납부일이 지나고 관리비 기록이 없으면 미납, 받으면 풀린다", () => {
+  const now = at("2026-12-06T10:00:00");
+  for (const t of [F(), FA()]) {
+    assert.deepEqual([...getUnpaidTenantIds([t], [], now)], ["t1"]);
+    assert.deepEqual([...getUnpaidTenantIds([t], [feeRow({ maintenance_paid: true })], now)], []);
+    assert.deepEqual([...getUnpaidTenantIds([t], [feeRow({ month: 11, maintenance_paid: true })], now)], ["t1"], "지난달 관리비는 무관");
+  }
+});
+test("월세 0 이어도 주거 전세·관리비 없는 상가·월세 미입력(보증금 0)은 미납이 아니다", () => {
+  const now = at("2026-12-06T10:00:00");
+  assert.deepEqual([...getUnpaidTenantIds([F({ p_type: "주거" }), F({ maintenance: 0 }), F({ deposit: 0 })], [], now)], []);
+});
+test("월세가 있는 상가는 관리비를 받았어도 월세가 없으면 미납", () => {
+  assert.deepEqual([...getUnpaidTenantIds([F({ rent: 50 })], [feeRow({ maintenance_paid: true })], at("2026-12-06T10:00:00"))], ["t1"]);
+});
+test("자동 알림톡 — 관리비만 받는 상가도 보내고, 금액은 월세 0·관리비 12·합계 12", () => {
+  const now = at("2026-12-09T09:00:00").getTime();
+  const run = (payments) => autoAlimtalkTargets({ tenants: [FA()], payments, logs: [], settings: { upcoming: true, unpaid: true }, now });
+  const [x] = run([]);
+  assert.equal(x.tab, "unpaid");
+  const v = buildVariables("unpaid_with_mgt", { ...x.tenant, dueAmount: x.remain });
+  assert.deepEqual([v["#{금액}"], v["#{관리비}"], v["#{총금액}"]], ["0", "12", "12"]);
+  assert.deepEqual(run([feeRow({ maintenance_paid: true })]), []);
+  assert.deepEqual(autoAlimtalkTargets({ tenants: [FA()], payments: [], logs: [], settings: { upcoming: true }, now: at("2026-12-04T09:00:00").getTime() }).map((r) => r.tab), ["upcoming"]);
+});
+test("자동 알림톡 — 관리비를 이미 받은 세입자에게는 월세만 안내한다", () => {
+  const now = at("2026-12-09T09:00:00").getTime();
+  const [x] = autoAlimtalkTargets({ tenants: [FA({ rent: 50 })], payments: [feeRow({ maintenance_paid: true })], logs: [], settings: { unpaid: true }, now });
+  assert.deepEqual([x.remain, x.tenant.maintenance], [50, 0]);
 });
 test("알림톡 템플릿 ID 는 전부 Solapi 형식(KA01TP + 26자) — 한 글자 빠진 ID 로 미납 알림톡이 계속 거부됐다", () => {
   for (const [k, id] of Object.entries(TEMPLATE_MAP)) assert.match(id, /^KA01TP[0-9A-Za-z]{26}$/, k);

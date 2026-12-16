@@ -7,7 +7,7 @@
 // 보안 원칙 (2026-09-10 감사 반영):
 //   - user-agent "vercel-cron" 폴백은 CRON_SECRET·BILLING_RENEWAL_TOKEN 이 둘 다 없을 때만 허용 (UA 는 누구나 위조 가능)
 //   - 청구 전 next_payment_at 을 원자적으로 선점(CAS)해 동시 실행·중복 호출 시 이중 과금 방지
-//   - past_due 는 매일 재시도, 유예 기간이 지나면 해지 처리
+//   - past_due 는 매일 재시도, 유예 기간이 지나면 해지 처리. 처음 실패한 날과 해지된 날 고객에게 안내 메일 1통씩
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,6 +15,7 @@ import { NextResponse } from "next/server";
 import { KAKAOPAY_BASE, KAKAOPAY_CID, KAKAOPAY_SECRET, authHeaders, adminClient, PLAN_PRICE_KRW, fmtKakaoError, cycleAmount, itemNameFor, nextPeriodDate } from "../_helpers";
 import { GRACE_DAYS, normalizePlan } from "../../../../../lib/plan";
 import { sendOpsAlert } from "../../../../../lib/opsAlert";
+import { renewalFailedEmail, renewalCancelledEmail, sendBillingEmail } from "../../../../../lib/billingEmail";
 
 const RENEWAL_TOKEN = process.env.BILLING_RENEWAL_TOKEN || "";
 const CRON_SECRET = process.env.CRON_SECRET || "";
@@ -82,7 +83,8 @@ async function handle(req, body) {
           status: "cancelled", next_payment_at: null, cancelled_at: now.toISOString(),
           cancel_reason: `renew_failed_${PAST_DUE_MAX_DAYS}d`, updated_at: now.toISOString(),
         }).eq("user_id", sub.user_id);
-        results.push({ user_id: sub.user_id, cancelled: "past_due_expired" });
+        const mailed = await sendBillingEmail(admin, sub.user_id, renewalCancelledEmail({ retryDays: PAST_DUE_MAX_DAYS }));
+        results.push({ user_id: sub.user_id, cancelled: "past_due_expired", mailed });
         continue;
       }
     }
@@ -133,7 +135,10 @@ async function handle(req, body) {
           pg: "kakao",
           paid_at: new Date().toISOString(),
         });
-        results.push({ user_id: sub.user_id, ok: false, ...fmtKakaoError(resp, k) });
+        // 고객 안내는 처음 실패한 날에만 — 매일 재시도가 실패할 때마다 같은 메일을 보내지 않는다
+        const mailed = sub.status === "past_due" ? undefined
+          : await sendBillingEmail(admin, sub.user_id, renewalFailedEmail({ amount, periodEnd: sub.current_period_end, graceDays: GRACE_DAYS, retryDays: PAST_DUE_MAX_DAYS, reason: k?.extras?.method_result_message }));
+        results.push({ user_id: sub.user_id, ok: false, mailed, ...fmtKakaoError(resp, k) });
         continue;
       }
 
@@ -178,7 +183,7 @@ async function handle(req, body) {
     const bad = acted.filter((r) => !r.ok);
     await sendOpsAlert(
       bad.length ? `[온리 정기결제] 실패·해지 ${bad.length}건 — 확인 필요` : `[온리 정기결제] ${acted.length}건 결제 완료`,
-      acted.map((r) => `${r.user_id.slice(0, 8)} · ${r.ok ? `${r.amount.toLocaleString()}원 결제 완료` : r.cancelled ? `${PAST_DUE_MAX_DAYS}일 동안 결제되지 않아 해지` : `결제 실패 — ${r.error || r.message || "사유 미상"} (내일 자동 재시도)`}`),
+      acted.map((r) => `${r.user_id.slice(0, 8)} · ${r.ok ? `${r.amount.toLocaleString()}원 결제 완료` : r.cancelled ? `${PAST_DUE_MAX_DAYS}일 동안 결제되지 않아 해지` : `결제 실패 — ${r.error || r.message || "사유 미상"} (내일 자동 재시도)`}${r.mailed === undefined ? "" : r.mailed ? " · 고객 안내 메일 보냄" : " · 고객 안내 메일 발송 실패"}`),
       { ok: bad.length === 0 },
     ).catch((e) => console.error("[renewal] alert failed:", e?.message));
   }

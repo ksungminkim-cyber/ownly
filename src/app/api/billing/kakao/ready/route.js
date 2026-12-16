@@ -27,11 +27,12 @@ export async function POST(req) {
   let keepStatus = false;
   {
     const { data: existing } = await adminClient().from("subscriptions").select("status,kakao_sid,plan").eq("user_id", user.id).maybeSingle();
-    if (existing && existing.kakao_sid && ["active", "past_due"].includes(existing.status)) {
+    if (existing && existing.kakao_sid && existing.status === "active") {
       return NextResponse.json({ error: "이미 구독 중입니다. 플랜 변경은 설정 → 결제 관리 또는 inquiry@mclean21.com 으로 문의해 주세요." }, { status: 409 });
     }
-    // 체험·해지 예약(잔여 기간) 중이면 결제창만 열고 닫아도 남은 기간이 사라지지 않게 status 는 그대로 둔다
-    keepStatus = Boolean(existing && ["trial", "cancelled"].includes(existing.status));
+    // 갱신 결제에 실패한(past_due) 고객은 다른 결제 수단으로 다시 결제할 수 있어야 한다 — 예전엔 여기서 막혀 결제 관리의 "결제 재시도"가 동작하지 않았다 (2026-12-16)
+    // 체험·해지 예약(잔여 기간)·결제 실패 중이면 결제창만 열고 닫아도 남은 기간이 사라지지 않게 status 는 그대로 둔다
+    keepStatus = Boolean(existing && ["trial", "cancelled", "past_due"].includes(existing.status));
   }
 
   const monthly = PLAN_PRICE_KRW[planId];

@@ -13,7 +13,7 @@ import { ONBOARDING_STEPS, nextOnboardingStep, onboardingEmail } from "../../../
 import { autoAlimtalkTargets, sendTenantAlimtalk, kakaoUsedThisMonth } from "../../../lib/alimtalk";
 import { entitlementsOf } from "../../../lib/plan";
 import { dueCycle } from "../../../lib/unpaid";
-import { rentDue } from "../../../lib/rent";
+import { feeOnly, cycleDue, cyclePaid } from "../../../lib/rent";
 import { payCheckTargets, payCheckHeldIds, payCheckEmail } from "../../../lib/payCheck";
 
 const supabase = createClient(
@@ -74,7 +74,7 @@ function unpaidSmsText(month, unpaidTenants) {
   const first = unpaidTenants[0];
   const rest = unpaidTenants.length > 1 ? ` 외 ${unpaidTenants.length - 1}건` : "";
   const total = unpaidTenants.reduce((s, t) => s + (Number(t.due ?? t.rent) || 0), 0);
-  return `[온리] ${month}월 미납 ${unpaidTenants.length}건 · 총 ${total.toLocaleString()}만원\n${first.name} ${(first.due ?? first.rent ?? 0).toLocaleString()}만원${first.partialPaid ? "(잔액)" : ""}${rest}\n납부 처리·독촉: https://www.ownly.kr/dashboard/payments`;
+  return `[온리] ${month}월 미납 ${unpaidTenants.length}건 · 총 ${total.toLocaleString()}만원\n${first.name} ${(first.due ?? first.rent ?? 0).toLocaleString()}만원${first.partialPaid ? "(잔액)" : feeOnly(first) ? "(관리비)" : ""}${rest}\n납부 처리·독촉: https://www.ownly.kr/dashboard/payments`;
 }
 
 function baseHtml(title, body, cta = { href: "https://www.ownly.kr/dashboard?utm_source=email&utm_campaign=notify", label: "대시보드 확인하기 →" }) {
@@ -113,14 +113,14 @@ function computeUnpaid(tenants, payments) {
   const kstLocal = new Date(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate(), 12);
   const unpaidTenants = tenants.map(t => {
     if (t.status === "퇴거" || t.status === "공실") return null;
-    if (!(Number(t.rent) > 0)) return null; // 전세 등 월세 없는 계약 제외
+    if (!(cycleDue(t) > 0)) return null; // 전세 등 매달 받을 금액이 없는 계약 제외 (관리비만 받는 상가는 관리비로 판정)
     const c = dueCycle(t, kstLocal);
     if (!c) return null; // 아직 납부일 전
-    const rec = (st) => payments.find(p => p.tenant_id === t.id && (p.month || 0) === c.month && (p.year || c.year) === c.year && p.status === st);
+    const recs = payments.filter(p => p.tenant_id === t.id && (p.month || 0) === c.month && (p.year || c.year) === c.year);
     // paid 만 완납 — 부분납부(partial)는 잔액이 남았으므로 미납으로 잡는다
-    if (rec("paid")) return null;
-    const partial = rec("partial");
-    return { ...t, due: Math.max(0, rentDue(t) - (partial ? Number(partial.amount) || 0 : 0)), partialPaid: Boolean(partial), dueMonth: c.month };
+    if (recs.some(p => cyclePaid(t, p))) return null;
+    const partial = !feeOnly(t) && recs.find(p => p.status === "partial");
+    return { ...t, due: Math.max(0, cycleDue(t) - (partial ? Number(partial.amount) || 0 : 0)), partialPaid: Boolean(partial), dueMonth: c.month };
   }).filter(Boolean);
   return { month, year, unpaidTenants };
 }
@@ -136,7 +136,7 @@ async function sendUnpaidNotice(userId, userEmail, tenants, payments) {
     <tr style="border-bottom:1px solid #f0efe9;">
       <td style="padding:10px 12px;font-size:13px;color:#1a2744;font-weight:600;">${t.name}${t.dueMonth && t.dueMonth !== month ? ` <span style="font-size:11px;color:#8a8a9a;font-weight:500;">(${t.dueMonth}월분)</span>` : ""}</td>
       <td style="padding:10px 12px;font-size:12px;color:#8a8a9a;">${t.address || t.addr || ""}</td>
-      <td style="padding:10px 12px;font-size:13px;color:#e8445a;font-weight:700;">${(t.due ?? t.rent ?? 0).toLocaleString()}만원${t.partialPaid ? " <span style=\"font-size:11px;color:#8a8a9a;font-weight:500;\">(부분납부 잔액)</span>" : ""}</td>
+      <td style="padding:10px 12px;font-size:13px;color:#e8445a;font-weight:700;">${(t.due ?? t.rent ?? 0).toLocaleString()}만원${t.partialPaid ? " <span style=\"font-size:11px;color:#8a8a9a;font-weight:500;\">(부분납부 잔액)</span>" : feeOnly(t) ? " <span style=\"font-size:11px;color:#8a8a9a;font-weight:500;\">(관리비)</span>" : ""}</td>
     </tr>
   `).join("");
 
@@ -149,7 +149,7 @@ async function sendUnpaidNotice(userId, userEmail, tenants, payments) {
         <tr style="background:#f0efe9;">
           <th style="padding:9px 12px;font-size:11px;color:#8a8a9a;font-weight:700;text-align:left;">세입자</th>
           <th style="padding:9px 12px;font-size:11px;color:#8a8a9a;font-weight:700;text-align:left;">주소</th>
-          <th style="padding:9px 12px;font-size:11px;color:#8a8a9a;font-weight:700;text-align:left;">월세</th>
+          <th style="padding:9px 12px;font-size:11px;color:#8a8a9a;font-weight:700;text-align:left;">미납 금액</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>
@@ -488,7 +488,7 @@ export async function GET(req) {
         if (autoOn) {
           const limit = entitlementsOf(u, planMap.get(u.id)).limits.kakaoMonthly || 0;
           if (limit > 0) {
-            const appTenants = tenants.map((t) => ({ id: t.id, name: t.name, phone: t.phone, addr: t.address, pType: t.p_type, sub: t.sub_type, biz: t.business_name, start_date: t.start_date, rent: t.rent, maintenance: t.maintenance, pay_day: t.pay_day, status: t.status, end_date: t.contract_end, created_at: t.created_at, rent_set_at: t.rent_set_at }));
+            const appTenants = tenants.map((t) => ({ id: t.id, name: t.name, phone: t.phone, addr: t.address, pType: t.p_type, sub: t.sub_type, biz: t.business_name, start_date: t.start_date, rent: t.rent, maintenance: t.maintenance, dep: t.deposit, pay_day: t.pay_day, status: t.status, end_date: t.contract_end, created_at: t.created_at, rent_set_at: t.rent_set_at }));
             const targets = autoAlimtalkTargets({ tenants: appTenants, payments: payments || [], logs: autoLogs.get(u.id) || [], settings: autoSettings, unpaidConfirmed: unpaidConfirmed.get(u.id) || [] });
             let used = targets.length ? await kakaoUsedThisMonth(supabase, u.id) : 0;
             for (const x of targets) {
@@ -512,7 +512,7 @@ export async function GET(req) {
           const result = m ? await sendEmail({ to: email, subject: m.subject, html: baseHtml(m.title, m.body, m.cta) }) : null;
           if (result?.sent) {
             summary.payCheckSent++;
-            await supabase.from("notification_logs").insert(payGroup.tenants.map((t) => ({ user_id: u.id, tenant_id: t.id, type: "pay_check", channel: "email", status: "sent", message: `${payGroup.year}년 ${payGroup.month}월분 월세 수금 확인` })));
+            await supabase.from("notification_logs").insert(payGroup.tenants.map((t) => ({ user_id: u.id, tenant_id: t.id, type: "pay_check", channel: "email", status: "sent", message: `${payGroup.year}년 ${payGroup.month}월분 ${feeOnly(t) ? "관리비" : "월세"} 수금 확인` })));
             for (const t of payGroup.tenants) held.add(t.id);
           }
         }

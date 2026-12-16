@@ -1,8 +1,10 @@
+import { cycleDue, cyclePaid } from "./rent.js"; // 확장자 명시 — 검증 스크립트가 node 로 직접 불러온다
+
 // 이번 달 미납 판정 — 대시보드 KPI·알림·네비 배지·세입자 필터가 공통으로 사용
 //
 // 배경: tenants.status 에 "미납" 을 쓰는 코드는 샘플 데이터뿐이라, 실제 임대인은 대시보드에서
 // 미납이 절대 표시되지 않았다(수금 페이지만 payments 기준으로 정확). 여기서 payments 기준으로 통일한다.
-// 규칙(서버 크론 /api/notify 의 computeUnpaid 와 동일): 공실·퇴거 제외, 월세 > 0, 판정 회차(dueCycle — 보통 이번 달,
+// 규칙(서버 크론 /api/notify 의 computeUnpaid 와 동일): 공실·퇴거 제외, 청구액(월세, 관리비만 받는 상가는 관리비) > 0, 판정 회차(dueCycle — 보통 이번 달,
 // 납부일이 월말이면 지난달)의 납부일이 지났고 그 회차 paid 기록이 없음. 부분납부(status "partial")는 잔액이 남았으므로 완납이 아니라 미납으로 잡는다.
 // 납부일(1~31, 99=말일)을 해당 월의 실제 날짜로 — 짧은 달에서는 그달 마지막 날
 export function effectivePayDay(payDay, year, month1) {
@@ -60,10 +62,10 @@ export function getUnpaidTenantIds(tenants = [], payments = [], now = new Date()
   const ids = new Set();
   for (const t of tenants) {
     if (t.status === "공실" || t.status === "퇴거") continue;
-    if (!(Number(t.rent) > 0)) continue;
+    if (!(cycleDue(t) > 0)) continue;
     const c = dueCycle(t, now);
     if (!c) continue;
-    const paid = payments.some((p) => (p.tid ?? p.tenant_id) === t.id && p.status === "paid" && (p.month || 0) === c.month && (p.year || c.year) === c.year);
+    const paid = payments.some((p) => (p.tid ?? p.tenant_id) === t.id && cyclePaid(t, p) && (p.month || 0) === c.month && (p.year || c.year) === c.year);
     if (!paid) ids.add(t.id);
   }
   return ids;

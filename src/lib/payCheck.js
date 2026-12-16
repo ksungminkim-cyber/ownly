@@ -6,7 +6,7 @@
 //  - signPayToken / verifyPayToken : 메일 링크용 서명 토큰 (HMAC-SHA256, CRON_SECRET)
 //  - payCheckEmail   : 메일 제목·본문 (HTML 틀은 크론 /api/notify 의 baseHtml 이 감싼다)
 import crypto from "crypto";
-import { rentDue } from "./rent.js";
+import { feeOnly, cycleDue, cyclePaid } from "./rent.js";
 import { effectivePayDay, trackedSince } from "./unpaid.js"; // 확장자 명시 — 검증 스크립트가 node 로 이 파일을 직접 불러온다
 
 export const PAY_TOKEN_TTL_DAYS = 14;  // 메일 링크 유효 기간
@@ -20,13 +20,13 @@ const kstDayIndex = (ms) => Math.floor((ms + KST) / DAY); // KST 달력 날짜 �
 /**
  * 오늘(KST) 수금 확인 메일로 물어볼 세입자 — 임대인별로 묶어 반환.
  * 조건: 어제가 납부일이었고(= 납부일 다음 날 하루만), 그 회차 납부 기록(완납·부분납부)이 없으며, 같은 회차에 이미 물어본 적이 없다.
- * 제외: 샘플([샘플])·공실·퇴거·월세 0(전세 등)·납부일이 지난 뒤에 등록했거나 월세를 넣은 물건(그 전 납부는 온리가 알 수 없다 — unpaid.js dueCycle 과 같은 규칙).
+ * 제외: 샘플([샘플])·공실·퇴거·월세 0(전세 등, 단 관리비만 받는 상가는 관리비로 묻는다)·납부일이 지난 뒤에 등록했거나 월세를 넣은 물건(그 전 납부는 온리가 알 수 없다 — unpaid.js dueCycle 과 같은 규칙).
  *
  * 회차는 dueCycle 대신 "어제 날짜 = 그달 납부일"로 직접 판정한다. dueCycle 은 납부일 30일 + 30일까지인 달(4·6·9·11월)의 회차를
  * 다음 달 1일에 null 로 돌려줘서(다음 달 납부일 전으로 봄) 그 회차를 놓치기 때문이다.
  *
- * @param tenants  DB 형태 세입자 [{ id, user_id, name, address, rent, pay_day, status, created_at }]
- * @param payments DB 형태 [{ tenant_id, year, month, status }]
+ * @param tenants  DB 형태 세입자 [{ id, user_id, name, address, rent, maintenance, deposit, p_type, pay_day, status, created_at }]
+ * @param payments DB 형태 [{ tenant_id, year, month, status, maintenance_paid }]
  * @param logs     최근 notification_logs [{ tenant_id, type, sent_at }]
  * @param now      현재 시각 (ms 또는 Date)
  * @returns [{ userId, year, month, day, tenants: [...] }]  year·month = 물어볼 회차, day = 그 회차 납부일
@@ -40,12 +40,12 @@ export function payCheckTargets({ tenants = [], payments = [], logs = [], now = 
   for (const t of tenants) {
     if (String(t.name || "").includes(SAMPLE_MARK) || String(t.address || t.addr || "").includes(SAMPLE_MARK)) continue;
     if (t.status === "공실" || t.status === "퇴거") continue;
-    if (!(Number(t.rent) > 0)) continue;
+    if (!(cycleDue(t) > 0)) continue;
     if (effectivePayDay(t.pay_day ?? t.payment_day ?? 5, year, month) !== day) continue;
     const since = trackedSince(t); // 등록 시각과 월세 입력 시각 중 늦은 쪽
     if (since && since >= dueEnd) continue;
     if (Date.parse(t.start_date || "") >= dueEnd) continue; // 계약 시작 전
-    const recorded = payments.some((p) => (p.tenant_id ?? p.tid) === t.id && Number(p.month) === month && Number(p.year || year) === year && (p.status === "paid" || p.status === "partial"));
+    const recorded = payments.some((p) => (p.tenant_id ?? p.tid) === t.id && Number(p.month) === month && Number(p.year || year) === year && (cyclePaid(t, p) || (!feeOnly(t) && p.status === "partial")));
     if (recorded) continue;
     if (logs.some((l) => l.type === "pay_check" && l.tenant_id === t.id && Date.parse(l.sent_at) >= dueStart)) continue;
     const key = t.user_id ?? "";
@@ -105,15 +105,16 @@ export function payCheckEmail({ year, month, day, tenants }, now = Date.now()) {
     rows.push(`
     <div style="border:1px solid #e8e6e0;border-radius:10px;padding:14px 16px;margin:0 0 10px;">
       <p style="margin:0;font-size:14px;font-weight:700;color:#1a2744;">${esc(t.name || "세입자")}${addr ? ` <span style="font-size:12px;font-weight:500;color:#8a8a9a;">· ${esc(addr)}</span>` : ""}</p>
-      <p style="margin:4px 0 12px;font-size:13px;color:#3a3a4a;">${month}월분 월세 ${rentDue(t).toLocaleString("ko-KR")}만원</p>
+      <p style="margin:4px 0 12px;font-size:13px;color:#3a3a4a;">${month}월분 ${feeOnly(t) ? "관리비" : "월세"} ${cycleDue(t).toLocaleString("ko-KR")}만원</p>
       <a href="${link("paid")}" style="display:inline-block;padding:10px 18px;background:#1a2744;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">받았어요</a>
       <a href="${link("unpaid")}" style="display:inline-block;padding:9px 17px;margin-left:6px;border:1px solid #c9c7c0;color:#1a2744;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">아직이에요</a>
     </div>`);
   }
   if (rows.length === 0) return null;
+  const what = tenants.every(feeOnly) ? "관리비" : "월세";
   return {
-    subject: `[온리] ${month}월 월세, 들어왔는지 한 번만 눌러 주세요`,
-    title: `${month}월 월세, 들어왔나요?`,
+    subject: `[온리] ${month}월 ${what}, 들어왔는지 한 번만 눌러 주세요`,
+    title: `${month}월 ${what}, 들어왔나요?`,
     cta: { href: `${SITE}/dashboard/payments?utm_source=email&utm_campaign=pay_check`, label: "수금 현황에서 직접 기록하기 →" },
     body: `
     <p style="font-size:14px;color:#3a3a4a;line-height:1.75;margin:0 0 14px;">

@@ -6,7 +6,7 @@ import PlanGate from "../../../../components/PlanGate";
 import { useApp } from "../../../../context/AppContext";
 import { daysLeft } from "../../../../lib/constants";
 import { getUnpaidTenantIds, effectivePayDay, dueCycle } from "../../../../lib/unpaid";
-import { rentDue } from "../../../../lib/rent";
+import { rentDue, feeOnly, cycleDue, cyclePaid } from "../../../../lib/rent";
 
 const C = {
   navy:"#1a2744", amber:"#e8960a", rose:"#e8445a", emerald:"#0fa573",
@@ -267,11 +267,9 @@ function KakaoAlertContent() {
   const month = now.getMonth() + 1;
   const today = now.getDate();
 
-  const paidTids = new Set(
-    payments
-      .filter(p => p.year === year && p.month === month && p.status === "paid") // 부분납부는 잔액이 남아 있으므로 미납 목록에 포함
-      .map(p => p.tid || p.tenant_id)
-  );
+  const payOf = (t, c) => payments.find(x => (x.tid || x.tenant_id) === t.id && x.month === c.month && (x.year || c.year) === c.year);
+  // 이미 받은 관리비는 안내 금액에서 뺀다 — 크론 자동 발송(lib/alimtalk)과 같은 금액
+  const billed = (t, p) => p?.maintenance_paid ? { ...t, maintenance: 0 } : t;
 
   // 미납은 대시보드·크론과 같은 판정(lib/unpaid) — 납부일이 지났고 완납 기록이 없는 세입자만. 납부일 전·공실·전세(월세 0)는 제외
   const unpaidIds = getUnpaidTenantIds(tenants, payments, now);
@@ -279,14 +277,14 @@ function KakaoAlertContent() {
   // 부분납부면 잔액만 안내한다 — 크론 자동 발송과 같은 금액
   const unpaid    = occupied.filter(t => unpaidIds.has(t.id)).map(t => {
     const c = dueCycle(t, now);
-    const p = c && payments.find(x => (x.tid || x.tenant_id) === t.id && x.month === c.month && (x.year || c.year) === c.year && x.status === "partial");
-    return p ? { ...t, dueAmount: Math.max(0, rentDue(t) - (Number(p.amt) || 0)) } : t;
+    const p = c && payOf(t, c);
+    return p?.status === "partial" ? { ...billed(t, p), dueAmount: Math.max(0, rentDue(t) - (Number(p.amt) || 0)) } : billed(t, p);
   });
   const upcoming  = occupied.filter(t => {
-    if (!(Number(t.rent) > 0) || paidTids.has(t.id) || unpaidIds.has(t.id)) return false;
+    if (!(cycleDue(t) > 0) || cyclePaid(t, payOf(t, { year, month })) || unpaidIds.has(t.id)) return false;
     const d = effectivePayDay(t.pay_day, year, month) - today; // 말일(99)·짧은 달 반영
     return d >= 0 && d <= 3;
-  });
+  }).map(t => billed(t, payOf(t, { year, month })));
   // daysLeft 는 만료일 없음·이미 만료를 모두 0 으로 돌려주므로, 만료일이 있고 아직 지나지 않은 계약만 직접 계산
   const expiring  = occupied.filter(t => {
     const end = t.end_date || t.end;
@@ -457,7 +455,7 @@ function KakaoAlertContent() {
                       <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3, flexWrap: "wrap" }}>
                         <p style={{ fontSize: 15, fontWeight: 800, color: "var(--text)" }}>{t.name}</p>
-                        {hasMgt && <span style={{ fontSize: 10, fontWeight: 700, color: "#5b4fcf", background: "rgba(91,79,207,0.1)", padding: "2px 6px", borderRadius: 5 }}>관리비포함</span>}
+                        {hasMgt && <span style={{ fontSize: 10, fontWeight: 700, color: "#5b4fcf", background: "rgba(91,79,207,0.1)", padding: "2px 6px", borderRadius: 5 }}>{feeOnly(t) ? "관리비만" : "관리비포함"}</span>}
                         {!t.phone && <span style={{ fontSize: 10, fontWeight: 700, color: C.rose, background: "rgba(232,68,90,0.1)", padding: "2px 6px", borderRadius: 5 }}>번호없음</span>}
                         {tab === "upcoming" && <span style={{ fontSize: 10, fontWeight: 700, color: C.navy, background: "rgba(26,39,68,0.08)", padding: "2px 6px", borderRadius: 5 }}>납부일 {payDay}일</span>}
                       </div>

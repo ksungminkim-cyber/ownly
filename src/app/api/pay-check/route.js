@@ -6,7 +6,7 @@
 // 토큰에 세입자·회차가 서명돼 있으므로 요청 본문의 다른 값은 믿지 않는다. 이미 완납·부분납부가 기록된 회차는 덮어쓰지 않는다.
 import { createClient } from "@supabase/supabase-js";
 import { verifyPayToken } from "../../../lib/payCheck";
-import { rentDue } from "../../../lib/rent";
+import { feeOnly, cycleDue, cyclePaid } from "../../../lib/rent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,13 +18,14 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { "C
 async function load(db, token) {
   const v = verifyPayToken(token);
   if (!v.ok) return { error: v.reason, status: v.reason === "expired" ? 410 : 400 };
-  const { data: tenant } = await db.from("tenants").select("id, user_id, name, address, rent, p_type, business_name").eq("id", v.tenantId).maybeSingle();
+  const { data: tenant } = await db.from("tenants").select("id, user_id, name, address, rent, maintenance, deposit, p_type, business_name").eq("id", v.tenantId).maybeSingle();
   if (!tenant) return { error: "not_found", status: 404 }; // 메일을 받은 뒤 물건을 지운 경우
-  const { data: rows } = await db.from("payments").select("status, amount, paid_date").eq("tenant_id", tenant.id).eq("year", v.year).eq("month", v.month);
-  const recorded = (rows || []).find((p) => p.status === "paid") || (rows || []).find((p) => p.status === "partial") || null;
+  const { data: rows } = await db.from("payments").select("status, amount, paid_date, maintenance_paid").eq("tenant_id", tenant.id).eq("year", v.year).eq("month", v.month);
+  const fee = feeOnly(tenant); // 관리비만 받는 상가 — 월세 대신 관리비 납부를 묻고 기록한다
+  const recorded = (rows || []).some((p) => cyclePaid(tenant, p)) ? "paid" : !fee && (rows || []).some((p) => p.status === "partial") ? "partial" : null;
   return {
     tenant, year: v.year, month: v.month, recorded,
-    view: { name: tenant.name || "세입자", address: tenant.address || "", rent: rentDue(tenant), year: v.year, month: v.month, recorded: recorded ? recorded.status : null },
+    view: { name: tenant.name || "세입자", address: tenant.address || "", what: fee ? "관리비" : "월세", rent: cycleDue(tenant), year: v.year, month: v.month, recorded },
   };
 }
 
@@ -49,7 +50,8 @@ export async function POST(req) {
     if (!(r.view.rent > 0)) return json({ error: "not_found" }, 404); // 월세가 0 으로 바뀐 계약 — 기록할 금액이 없다
     paidDate = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); // 오늘 (KST)
     // 관리비만 받은 행(status "unpaid")이 이미 있을 수 있어 upsert — 보낸 컬럼만 바뀌고 관리비 기록은 그대로 남는다
-    const { error } = await db.from("payments").upsert([{ tenant_id: r.tenant.id, year: r.year, month: r.month, status: "paid", amount: r.view.rent, paid_date: paidDate }], { onConflict: "tenant_id,month,year" });
+    const record = feeOnly(r.tenant) ? { maintenance_paid: true, maintenance_paid_date: paidDate } : { status: "paid", amount: r.view.rent, paid_date: paidDate };
+    const { error } = await db.from("payments").upsert([{ tenant_id: r.tenant.id, year: r.year, month: r.month, ...record }], { onConflict: "tenant_id,month,year" });
     if (error) { console.error("[pay-check] upsert failed:", error.message); return json({ error: "save_failed" }, 500); }
   }
 

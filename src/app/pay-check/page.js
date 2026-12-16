@@ -35,7 +35,7 @@ function PayCheck() {
   const params = useSearchParams();
   const token = params.get("token") || "";
   const preferred = params.get("a") === "unpaid" ? "unpaid" : "paid"; // 메일에서 누른 쪽을 위에 둔다
-  const [view, setView] = useState(null);       // GET 결과 — { name, address, rent, year, month, recorded } | { error }
+  const [view, setView] = useState(null);       // GET 결과 — { name, address, what: "월세"|"관리비", rent, year, month, recorded } | { error }
   const [outcome, setOutcome] = useState(null); // POST 결과 — { result: "paid"|"unpaid"|"already", paidDate }
   const [busy, setBusy] = useState("");
   const [failed, setFailed] = useState("");
@@ -103,21 +103,21 @@ function PayCheck() {
           ) : already ? (
             <>
               <Head icon={CheckCircle2} color="var(--text-muted)">이미 기록된 회차입니다</Head>
-              <p style={para}>{who}<br />{view.month}월 월세는 이미 {recordedAs} 기록되어 있어 새로 기록하지 않았습니다.</p>
+              <p style={para}>{who}<br />{view.month}월 {view.what}는 이미 {recordedAs} 기록되어 있어 새로 기록하지 않았습니다.</p>
               <div style={actions}><Link className="btn btn-ghost btn-lg" href="/dashboard/payments">수금 현황에서 보기</Link></div>
               <p style={note}>수금 현황은 로그인이 필요합니다.</p>
             </>
           ) : outcome?.result === "paid" ? (
             <>
               <Head icon={CheckCircle2} color="var(--accent)">기록했습니다</Head>
-              <p style={para}>{who}<br />{view.month}월 월세 <b className="num" style={{ color: "var(--text)" }}>{won(view.rent)}</b>을 오늘({mmdd(outcome.paidDate)}) 완납으로 기록했습니다.</p>
+              <p style={para}>{who}<br />{view.month}월 {view.what} <b className="num" style={{ color: "var(--text)" }}>{won(view.rent)}</b>을 오늘({mmdd(outcome.paidDate)}) 완납으로 기록했습니다.</p>
               <div style={actions}><Link className="btn btn-fill btn-lg" href="/dashboard/payments">대시보드에서 보기</Link></div>
               <p style={note}>금액이 다르거나 잘못 누르셨다면 수금 현황에서 고치거나 취소하실 수 있습니다. (로그인 필요)</p>
             </>
           ) : outcome?.result === "unpaid" ? (
             <>
               <Head icon={Clock3} color="var(--text-muted)">기록하지 않았습니다</Head>
-              <p style={para}>{who}<br />{view.month}월 월세 <b className="num" style={{ color: "var(--text)" }}>{won(view.rent)}</b>은 미납 상태로 둡니다. 세입자에게 알리시려면 아래에서 이어서 하실 수 있습니다.</p>
+              <p style={para}>{who}<br />{view.month}월 {view.what} <b className="num" style={{ color: "var(--text)" }}>{won(view.rent)}</b>은 미납 상태로 둡니다. 세입자에게 알리시려면 아래에서 이어서 하실 수 있습니다.</p>
               <div style={actions}>
                 <Link className="btn btn-fill btn-lg" href="/dashboard/premium/kakao-alert">독촉 알림톡 보내기 (플러스)</Link>
                 <Link className="btn btn-ghost btn-lg" href="/dashboard/certified">내용증명 작성</Link>
@@ -131,7 +131,7 @@ function PayCheck() {
           ) : (
             <>
               <p className="section-eyebrow" style={{ margin: 0 }}>{view.year}년 {view.month}월분</p>
-              <h1 style={{ ...h1, marginTop: 6 }}>{view.month}월 월세, 받으셨나요?</h1>
+              <h1 style={{ ...h1, marginTop: 6 }}>{view.month}월 {view.what}, 받으셨나요?</h1>
               <div style={{ margin: "18px 0 0", padding: "14px 0", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" }}>
                 <p style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", margin: 0 }}>{view.name}</p>
                 {view.address && <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "3px 0 0", lineHeight: 1.6 }}>{view.address}</p>}

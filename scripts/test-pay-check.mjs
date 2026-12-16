@@ -74,6 +74,17 @@ test(`미납 메일 보류: 발송일 포함 ${PAY_CHECK_HOLD_DAYS}일(달력 �
   assert.deepEqual([...payCheckHeldIds(logs, kst("2026-12-09T09:00:00"))], [], "3일 뒤 크론이 몇 초 일찍 돌아도 풀려 있어야 한다");
 });
 
+test("관리비만 받는 상가 — 관리비로 묻고, 관리비 기록이 있으면 묻지 않는다", () => {
+  const now = kst("2026-12-06T09:00:00");
+  const fee = T({ rent: 0, maintenance: 12, p_type: "상가", deposit: 3500 });
+  const [g] = run({ now, tenants: [fee] });
+  const m = payCheckEmail(g, now);
+  assert.equal(m.subject, "[온리] 12월 관리비, 들어왔는지 한 번만 눌러 주세요");
+  assert.ok(m.body.includes("12월분 관리비 12만원"));
+  assert.deepEqual(ids(run({ now, tenants: [fee], payments: [{ tenant_id: "t1", year: 2026, month: 12, status: "unpaid", maintenance_paid: true }] })), []);
+  assert.deepEqual(ids(run({ now, tenants: [T({ rent: 0, maintenance: 12, p_type: "주거", deposit: 20000 })] })), [], "주거 전세는 묻지 않는다");
+});
+
 // ── 토큰 ──
 test("토큰: 서명·검증 왕복, 만료, 위조", () => {
   const now = kst("2026-12-06T09:00:00");

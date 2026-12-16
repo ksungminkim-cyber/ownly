@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarClock, Wrench, Lock, ArrowRight, BookOpen, MessagesSquare } from "lucide-react";
 import { EmptyState, SkeletonDashboard } from "../../components/shared";
 import { daysLeft, PLANS } from "../../lib/constants";
-import { fmtManwon, endDays } from "../../lib/rent";
+import { fmtManwon, endDays, feeOnly, cycleDue } from "../../lib/rent";
 import { getInitial } from "../../lib/initial";
 import IncomeStoryWidget from "../../components/IncomeStoryWidget";
 import IncomeChart from "../../components/IncomeChart";
@@ -114,7 +114,7 @@ export default function DashboardPage() {
   });
   const sel = selected ? tenants.find((t) => t.id === selected) : null;
   const alerts = [
-    ...tenants.filter((t) => unpaidIds.has(t.id)).map((t) => ({ type: "danger", text: t.name + "님 미납", sub: t.rent + "만원", page: "payments" })),
+    ...tenants.filter((t) => unpaidIds.has(t.id)).map((t) => ({ type: "danger", text: t.name + "님 미납", sub: (feeOnly(t) ? "관리비 " : "") + cycleDue(t).toLocaleString() + "만원", page: "payments" })),
     ...tenants
       .filter((t) => {
         const sd = t.start_date || t.start;

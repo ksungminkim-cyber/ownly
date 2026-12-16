@@ -1,7 +1,7 @@
 // 세입자 알림톡 (Solapi) — 수동 발송(/api/kakao/send)과 자동 발송(크론 /api/notify)이 공용으로 사용 (서버 전용)
 // 템플릿은 카카오 사전 승인된 5종만 사용하며, 변수명은 승인 템플릿과 정확히 일치해야 한다.
 import crypto from "crypto";
-import { rentDue } from "./rent.js";
+import { rentDue, cycleDue, cyclePaid } from "./rent.js";
 import { trackedSince } from "./unpaid.js"; // 확장자 명시 — 검증 스크립트(scripts/test-unpaid.mjs)가 node 로 이 파일을 직접 불러온다
 
 export const TEMPLATE_MAP = {
@@ -154,8 +154,8 @@ export function lastPassedDue(payDay, now = Date.now()) {
 
 /**
  * 오늘 자동 발송할 대상 (순수 함수 — 테스트 가능)
- * @param tenants  앱 형태 세입자 [{ id, phone, rent, pay_day, status, ... }]
- * @param payments DB 형태 [{ tenant_id, year, month, status, amount }]
+ * @param tenants  앱 형태 세입자 [{ id, phone, rent, maintenance, dep, pType, pay_day, status, ... }]
+ * @param payments DB 형태 [{ tenant_id, year, month, status, amount, maintenance_paid }]
  * @param logs     이 임대인의 최근 알림톡 이력 [{ tenant_id, type, sent_at }]
  * @param settings { upcoming: bool, unpaid: bool }
  * @param unpaidConfirmed 임대인이 "아직이에요"로 답한 회차 [{ tenant_id, year, month }]
@@ -164,17 +164,19 @@ export function lastPassedDue(payDay, now = Date.now()) {
 export function autoAlimtalkTargets({ tenants, payments, logs, settings, unpaidConfirmed = [], now = Date.now() }) {
   const out = [];
   const paidOf = (tid, y, m) => payments.find((p) => p.tenant_id === tid && Number(p.year) === y && Number(p.month) === m);
+  // 이미 받은 관리비는 안내 금액에서 뺀다 — 관리비를 낸 세입자에게 관리비까지 청구하지 않게
+  const billed = (t, p) => (p?.maintenance_paid ? { ...t, maintenance: 0 } : t);
   // 같은 납부 회차에 이미 보낸 건 (since 이후 발송분)
   const sentSince = (tid, type, since) => logs.filter((l) => l.tenant_id === tid && l.type === type && Date.parse(l.sent_at) >= since);
   for (const t of tenants) {
     if (t.status === "공실" || t.status === "퇴거") continue;
-    if (!(Number(t.rent) > 0) || !String(t.phone || "").replace(/[^0-9]/g, "")) continue;
+    if (!(cycleDue(t) > 0) || !String(t.phone || "").replace(/[^0-9]/g, "")) continue;
 
     if (settings?.upcoming) {
       const next = nextPayDue(t.pay_day || 5, now);
       const p = paidOf(t.id, next.year, next.month);
-      if (next.days === 1 && p?.status !== "paid" && sentSince(t.id, "auto_upcoming", next.dueAt - 3 * 86400000).length === 0) {
-        out.push({ tenant: t, tab: "upcoming", logType: "auto_upcoming", due: next });
+      if (next.days === 1 && !cyclePaid(t, p) && sentSince(t.id, "auto_upcoming", next.dueAt - 3 * 86400000).length === 0) {
+        out.push({ tenant: billed(t, p), tab: "upcoming", logType: "auto_upcoming", due: next });
         continue; // 같은 날 두 통 보내지 않는다
       }
     }
@@ -188,12 +190,12 @@ export function autoAlimtalkTargets({ tenants, payments, logs, settings, unpaidC
       const confirmed = unpaidConfirmed.some((c) => c.tenant_id === t.id && Number(c.year) === last.year && Number(c.month) === last.month);
       if (!confirmed && last.overdue <= AUTO_UNPAID_HOLD_DAYS) continue;
       const p = paidOf(t.id, last.year, last.month);
-      if (p?.status === "paid") continue;
+      if (cyclePaid(t, p)) continue;
       const sent = sentSince(t.id, "auto_unpaid", last.dueAt).sort((a, b) => Date.parse(b.sent_at) - Date.parse(a.sent_at));
       const second = sent.length === 1 && last.overdue >= 7 && now - Date.parse(sent[0].sent_at) >= 5 * 86400000;
       if (sent.length === 0 || second) {
         const remain = Math.max(0, rentDue(t) - (p?.status === "partial" ? Number(p.amount) || 0 : 0));
-        out.push({ tenant: t, tab: "unpaid", logType: "auto_unpaid", due: last, remain });
+        out.push({ tenant: billed(t, p), tab: "unpaid", logType: "auto_unpaid", due: last, remain });
       }
     }
   }
