@@ -122,8 +122,8 @@ export default function RentRefundPage() {
           <div style={{ background: "rgba(201,146,10,0.06)", border: "1.5px solid rgba(201,146,10,0.25)", borderRadius: 14, padding: "14px 18px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}>
             <span style={{ fontSize: 22 }}>🏛️</span>
             <div style={{ flex: 1 }}>
-              <p style={{ fontSize: 13, fontWeight: 800, color: NAVY, margin: 0 }}>2027년부터 더 커집니다 (8·3 세제개편안)</p>
-              <p style={{ fontSize: 11.5, color: "#8a7a4a", margin: "3px 0 0", lineHeight: 1.6 }}>공제 대상 한도 연 1,000만 → 1,200만원 · 15~34세 청년은 총급여 무관 17% (2027~2029, 국회 통과 전 정부안)</p>
+              <p style={{ fontSize: 13, fontWeight: 800, color: NAVY, margin: 0 }}>2027년에 내는 월세부터 더 커집니다 (12월 2일 국회 통과)</p>
+              <p style={{ fontSize: 11.5, color: "#8a7a4a", margin: "3px 0 0", lineHeight: 1.6 }}>공제 대상 한도 연 1,000만 → 1,400만원 · 청년은 2027~2029년 공제율 17%. 올해 낸 월세는 위 계산처럼 1,000만원까지입니다</p>
             </div>
             <span style={{ fontSize: 13, color: "#c9920a", fontWeight: 800 }}>→</span>
           </div>

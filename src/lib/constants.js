@@ -172,9 +172,18 @@ export function daysLeft(endDate) {
   return d < 0 ? 0 : d;
 }
 
-// 주소에서 "N층·N호·N동" 등 호실 식별자를 제거해 같은 건물을 묶는 키 생성
+// 주소에서 "N층·N호·N동" 등 호실 식별자를 제거해 같은 건물을 묶는 키 생성.
+// 도로명 주소는 "도로명 + 건물번호"까지만 쓴다 — 같은 건물을 "언주로114길9" · "언주로 114길 9 201호" 로 다르게 적어도 한 건물로 묶인다 (2026-12-16)
+const ROAD_ADDR = /^(.*?)((?:^|\s)[가-힣]+\d*(?:대로|로|길)(?:\s*\d+(?:번)?[가-하]?길)?)\s*(\d+(?:-\d+)?)(?!\d|\s*(?:층|호|번?길))(.*)$/;
+const SIDO = { 서울특별시: "서울", 서울시: "서울", 부산광역시: "부산", 대구광역시: "대구", 인천광역시: "인천", 광주광역시: "광주", 대전광역시: "대전", 울산광역시: "울산", 세종특별자치시: "세종", 경기도: "경기" };
 export function buildingKey(addr) {
   if (!addr) return "";
+  const road = String(addr).replace(/[,()]/g, " ").replace(/\s+/g, " ").trim().match(ROAD_ADDR);
+  if (road) {
+    const region = road[1].trim().split(" ").map((w) => SIDO[w] || w).join(" ");
+    const dong = road[4].match(/(?:^|\s)((?:\d+[A-Za-z]?|[A-Za-z]|[가나다라마바])동)(?=\s|$)/); // 단지 안의 "101동"은 다른 건물
+    return [region, road[2].replace(/\s+/g, ""), road[3], dong?.[1]].filter(Boolean).join(" ");
+  }
   return String(addr)
     .replace(/[,()]/g, " ")
     .replace(/\s*[0-9BbⅠⅡⅢ지하]+\s*(층|호|동|호실|유닛|unit|floor)\s*$/i, "")

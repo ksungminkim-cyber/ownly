@@ -2,6 +2,8 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
+import { rentDue, bizLabel } from "../../../../lib/rent";
+import { trackedSince } from "../../../../lib/unpaid";
 import { createClient } from "@supabase/supabase-js";
 
 export async function GET(req, { params }) {
@@ -16,7 +18,7 @@ export async function GET(req, { params }) {
   // 1) 세입자 정보 (공개 가능 필드만)
   const { data: tenant, error: tErr } = await admin
     .from("tenants")
-    .select("id, user_id, name, address, p_type, sub_type, rent, deposit, maintenance, contract_end, start_date, pay_day, status, business_name")
+    .select("id, user_id, name, address, p_type, sub_type, rent, deposit, maintenance, contract_end, start_date, pay_day, status, business_name, created_at, rent_set_at")
     .eq("id", tenantId)
     .single();
 
@@ -67,7 +69,9 @@ export async function GET(req, { params }) {
       start_date: tenant.start_date,
       pay_day: tenant.pay_day || 5,
       status: tenant.status,
-      biz: tenant.business_name,
+      biz: bizLabel(tenant), // 저장된 JSON 을 그대로 내보내면 세입자 화면에 원문이 보인다
+      rentDue: rentDue(tenant),
+      tracked_since: trackedSince(tenant), // 이 시각 전의 납부는 온리가 알 수 없다
     },
     landlord,
     payments: payments || [],

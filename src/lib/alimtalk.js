@@ -1,6 +1,7 @@
 // 세입자 알림톡 (Solapi) — 수동 발송(/api/kakao/send)과 자동 발송(크론 /api/notify)이 공용으로 사용 (서버 전용)
 // 템플릿은 카카오 사전 승인된 5종만 사용하며, 변수명은 승인 템플릿과 정확히 일치해야 한다.
 import crypto from "crypto";
+import { rentDue } from "./rent.js";
 import { trackedSince } from "./unpaid.js"; // 확장자 명시 — 검증 스크립트(scripts/test-unpaid.mjs)가 node 로 이 파일을 직접 불러온다
 
 export const TEMPLATE_MAP = {
@@ -48,9 +49,10 @@ export function nextPayDue(payDay, now = Date.now()) {
 
 export function buildVariables(templateKey, t) {
   const todayStr = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }); // 기존 수동 발송과 같은 형식
-  const rent = String(t.rent || 0);
+  const amount = Number(t.dueAmount ?? rentDue(t)) || 0; // dueAmount: 부분납부 잔액. 없으면 청구액(부가세 별도 상가는 부가세 포함)
+  const rent = String(amount);
   const mgt = String(t.maintenance || 0);
-  const total = String((Number(t.rent) || 0) + (Number(t.maintenance) || 0));
+  const total = String(amount + (Number(t.maintenance) || 0));
   const addr = t.addr || "해당 물건";
   const name = t.name || "임차인";
   const due = nextPayDue(t.pay_day || 5);
@@ -182,6 +184,7 @@ export function autoAlimtalkTargets({ tenants, payments, logs, settings, unpaidC
       // 납부일이 지난 뒤에 등록한 물건은 그 회차 납부 여부를 온리가 알 수 없다 — 세입자에게 잘못된 미납 안내가 가지 않게 건너뛴다 (dueAt = 납부일 00:00 KST)
       const since = trackedSince(t); // 등록 시각과 월세 입력 시각 중 늦은 쪽
       if (since && since > last.dueAt + 86400000) continue;
+      if (Date.parse(t.start_date || "") > last.dueAt + 86400000) continue; // 계약 시작 전
       const confirmed = unpaidConfirmed.some((c) => c.tenant_id === t.id && Number(c.year) === last.year && Number(c.month) === last.month);
       if (!confirmed && last.overdue <= AUTO_UNPAID_HOLD_DAYS) continue;
       const p = paidOf(t.id, last.year, last.month);
@@ -189,7 +192,7 @@ export function autoAlimtalkTargets({ tenants, payments, logs, settings, unpaidC
       const sent = sentSince(t.id, "auto_unpaid", last.dueAt).sort((a, b) => Date.parse(b.sent_at) - Date.parse(a.sent_at));
       const second = sent.length === 1 && last.overdue >= 7 && now - Date.parse(sent[0].sent_at) >= 5 * 86400000;
       if (sent.length === 0 || second) {
-        const remain = Math.max(0, Number(t.rent) - (p?.status === "partial" ? Number(p.amount) || 0 : 0));
+        const remain = Math.max(0, rentDue(t) - (p?.status === "partial" ? Number(p.amount) || 0 : 0));
         out.push({ tenant: t, tab: "unpaid", logType: "auto_unpaid", due: last, remain });
       }
     }

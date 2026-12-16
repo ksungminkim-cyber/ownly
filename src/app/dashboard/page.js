@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarClock, Wrench, Lock, ArrowRight, BookOpen, MessagesSquare } from "lucide-react";
 import { EmptyState, SkeletonDashboard } from "../../components/shared";
 import { daysLeft, PLANS } from "../../lib/constants";
+import { fmtManwon, endDays } from "../../lib/rent";
 import { getInitial } from "../../lib/initial";
 import IncomeStoryWidget from "../../components/IncomeStoryWidget";
 import IncomeChart from "../../components/IncomeChart";
@@ -74,11 +75,12 @@ export default function DashboardPage() {
     const dl = daysLeft(getEndDate(t));
     return dl > 0 && dl <= 60;
   }).length;
+  const expired = tenants.filter((t) => t.status !== "공실" && t.status !== "퇴거" && endDays(t) < 0).length; // 만료일이 지났는데 그대로 둔 계약
   const netData = Array.from({ length: 6 }, (_, _i) => {
     const _d = new Date(new Date().getFullYear(), new Date().getMonth() - (5 - _i), 1);
     const _y = _d.getFullYear();
     const _mo = _d.getMonth() + 1;
-    const _inc = (payments || []).filter((p) => p.status === "paid" && (p.year || _y) === _y && (p.month || 0) === _mo).reduce((s, p) => s + (p.amt || p.amount || 0), 0);
+    const _inc = (payments || []).filter((p) => (p.status === "paid" || p.status === "partial") && (p.year || _y) === _y && (p.month || 0) === _mo).reduce((s, p) => s + (p.amt || p.amount || 0), 0);
     const _rc = (repairs || [])
       .filter((r) => {
         const rd = new Date(r.date || "");
@@ -173,7 +175,7 @@ export default function DashboardPage() {
     return `${g}${nick ? `, ${nick}님` : ""}`;
   })();
   const kpis = [
-    { l: "이번 달 수입", v: totalRent, suffix: "만", sub: "전 물건 합산", a: "#0fa573", p: "payments" },
+    { l: "월세 합계", v: totalRent, suffix: "만", sub: "계약 월세 기준", a: "#0fa573", p: "payments" },
     { l: "총 보증금", v: Number((totalDep / 10000).toFixed(1)), decimals: 1, suffix: "억", sub: "물건 " + tenants.length + "개", a: "var(--text)", p: "properties" },
     { l: "미납", v: unpaid, suffix: "건", sub: unpaid > 0 ? "즉시 확인" : "모두 정상", a: unpaid > 0 ? "#e8445a" : "#0fa573", p: "payments" },
     { l: "만료 임박", v: expiring, suffix: "건", sub: "60일 이내", a: "#e8960a", p: "tenants" },
@@ -213,13 +215,16 @@ export default function DashboardPage() {
         <RentPrompt />
         {tenants.length > 0 && <AutoAlimtalkNudge from="dashboard" />}
         {tenants.length > 0 && <IncomeStoryWidget tenants={tenants} payments={payments} onNavigate={(p) => router.push(p)} />}
-        {tenants.length > 0 && (unpaid > 0 || expiring > 0 || openRepairs > 0) && (
+        {tenants.length > 0 && (unpaid > 0 || expiring > 0 || expired > 0 || openRepairs > 0) && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
             {unpaid > 0 && (
               <ActionBanner tone="danger" Icon={AlertTriangle} title={`미납 ${unpaid}건 — 즉시 확인이 필요합니다`} sub="수금 현황에서 납부 처리하거나 내용증명을 발송하세요" onClick={() => router.push("/dashboard/payments")} />
             )}
             {expiring > 0 && (
               <ActionBanner tone="warn" Icon={CalendarClock} title={`계약 만료 임박 ${expiring}건 — 갱신 협상을 시작하세요`} sub="D-60 이내 만료 예정 · 지금 갱신 의향을 확인하세요" onClick={() => router.push("/dashboard/tenants")} />
+            )}
+            {expired > 0 && (
+              <ActionBanner tone="info" Icon={CalendarClock} title={`만료일이 지난 계약 ${expired}건`} sub="계약이 이어지고 있다면 새 만료일을 입력해 주세요. 그래야 다음 만료 알림이 갑니다" onClick={() => router.push("/dashboard/properties")} />
             )}
             {openRepairs > 0 && (
               <ActionBanner
@@ -283,7 +288,7 @@ export default function DashboardPage() {
                   ))}
                 </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "64px 1fr 60px 48px" : "80px 1fr 70px 60px 70px 60px", padding: "8px 16px", background: "#faf9f6", borderBottom: "1px solid #f0efe9" }}>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "64px 1fr 60px 48px" : "80px 1fr 70px 84px 70px 60px", padding: "8px 16px", background: "#faf9f6", borderBottom: "1px solid #f0efe9" }}>
                 {(isMobile ? ["유형", "주소 · 세입자", "월세", "상태"] : ["유형", "주소 · 세입자", "월세", "보증금", "잔여일", "상태"]).map((h) => (
                   <span key={h} style={{ fontSize: 11, color: "#6a6a7a", fontWeight: 700 }}>
                     {h}
@@ -302,7 +307,7 @@ export default function DashboardPage() {
                       onClick={() => setSelected(isSel ? null : t.id)}
                       style={{
                         display: "grid",
-                        gridTemplateColumns: isMobile ? "64px 1fr 60px 48px" : "80px 1fr 70px 60px 70px 60px",
+                        gridTemplateColumns: isMobile ? "64px 1fr 60px 48px" : "80px 1fr 70px 84px 70px 60px",
                         padding: "11px 16px",
                         borderBottom: "1px solid #f4f3f0",
                         cursor: "pointer",
@@ -352,12 +357,12 @@ export default function DashboardPage() {
                         </p>
                       </div>
                       <p className="num" style={{ fontSize: 12, fontWeight: 700, color: rentMissing(t) ? "#8a8a9a" : "#1a2744", alignSelf: "center", whiteSpace: "nowrap" }}>
-                        {rentMissing(t) ? "미입력" : `${Number(t.rent).toLocaleString()}만`}
+                        {rentMissing(t) ? "미입력" : Number(t.rent) > 0 ? `${Number(t.rent).toLocaleString()}만` : "-"}
                       </p>
-                      {!isMobile && <p style={{ fontSize: 12, color: "#8a8a9a", alignSelf: "center" }}>{t.dep ? Math.round(t.dep / 100) + "백" : "-"}</p>}
+                      {!isMobile && <p style={{ fontSize: 12, color: "#8a8a9a", alignSelf: "center" }}>{t.dep ? fmtManwon(t.dep) : "-"}</p>}
                       {!isMobile && (
-                        <p className="num" style={{ fontSize: 12, fontWeight: 700, color: dl <= 60 ? "#e8445a" : dl <= 90 ? "#e8960a" : "#8a8a9a", alignSelf: "center" }}>
-                          D-{dl}
+                        <p className="num" style={{ fontSize: 12, fontWeight: 700, color: endDays(t) === null || endDays(t) < 0 ? "#8a8a9a" : dl <= 60 ? "#e8445a" : dl <= 90 ? "#e8960a" : "#8a8a9a", alignSelf: "center" }}>
+                          {endDays(t) === null ? "-" : endDays(t) < 0 ? "지남" : `D-${dl}`}
                         </p>
                       )}
                       <div style={{ alignSelf: "center" }}>
@@ -403,10 +408,10 @@ export default function DashboardPage() {
               </div>
               <div style={{ background: "#f8f7f4", borderRadius: 12, padding: "14px 16px", marginBottom: 14 }}>
                 {[
-                  ["월세", rentMissing(sel) ? "미입력" : Number(sel.rent).toLocaleString() + "만원", rentMissing(sel) ? "#8a8a9a" : "#0fa573"],
+                  ["월세", rentMissing(sel) ? "미입력" : (Number(sel.rent) > 0 ? Number(sel.rent).toLocaleString() + "만원" : "없음"), rentMissing(sel) ? "#8a8a9a" : "#0fa573"],
                   ["보증금", (sel.dep || 0).toLocaleString() + "만원", undefined],
-                  ["만료일", getEndDate(sel) || "-", daysLeft(getEndDate(sel)) <= 90 ? "#e8960a" : undefined],
-                  ["잔여일", "D-" + daysLeft(getEndDate(sel)), daysLeft(getEndDate(sel)) <= 60 ? "#e8445a" : "#0fa573"],
+                  ["만료일", getEndDate(sel) || "-", endDays(sel) !== null && endDays(sel) <= 90 ? "#e8960a" : undefined],
+                  ["잔여일", endDays(sel) === null ? "-" : endDays(sel) < 0 ? "만료일 지남" : "D-" + endDays(sel), endDays(sel) !== null && endDays(sel) <= 60 ? "#e8445a" : "#0fa573"],
                 ].map(([label, value, color]) => (
                   <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid #ebe9e3" }}>
                     <span style={{ fontSize: 12, color: "#8a8a9a", fontWeight: 600 }}>{label}</span>

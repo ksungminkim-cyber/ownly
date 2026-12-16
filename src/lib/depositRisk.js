@@ -42,6 +42,8 @@ export function addMonthsIso(date, months) {
 const depOf = (t) => Number(t?.dep ?? t?.deposit ?? 0) || 0;
 const endOf = (t) => t?.end_date || t?.contract_end || "";
 const isVacant = (t) => t?.status === "공실";
+// 전세가율·전세보증보험은 주택에만 해당한다 — 예전엔 상가도 "보증보험 미가입"으로 세었다 (2026-12-16)
+export const isHome = (t) => (t?.pType || "주거") === "주거";
 
 export function ratioLevel(ratio) {
   if (ratio == null || !Number.isFinite(ratio)) return null;
@@ -63,6 +65,7 @@ export function jeonseRatio(t) {
   ];
   const hit = candidates.find(([, v]) => v > 0);
   if (dep <= 0) return { deposit: 0, base: hit ? hit[1] : null, basis: hit ? hit[0] : null, basisLabel: hit ? hit[2] : "", ratio: null, level: null, reason: "no_deposit" };
+  if (!isHome(t)) return { deposit: dep, base: null, basis: null, basisLabel: "", ratio: null, level: null, reason: "not_home" };
   if (!hit) return { deposit: dep, base: null, basis: null, basisLabel: "", ratio: null, level: null, reason: "no_base" };
   const ratio = Math.round((dep / hit[1]) * 1000) / 10;
   return { deposit: dep, base: hit[1], basis: hit[0], basisLabel: hit[2], ratio, level: ratioLevel(ratio), reason: null };
@@ -79,7 +82,7 @@ export function jeonseRatio(t) {
  */
 export function insuranceStatus(t, today = new Date()) {
   const dep = depOf(t);
-  if (dep <= 0) return { status: "none", until: null, daysLeft: null, warn: false };
+  if (dep <= 0 || !isHome(t)) return { status: "none", until: null, daysLeft: null, warn: false };
   const until = t?.guarantee_insurance_until || null;
   if (!until) return { status: "missing", until: null, daysLeft: null, warn: true };
   const dl = daysUntil(until, today);

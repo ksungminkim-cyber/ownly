@@ -103,7 +103,7 @@ export default function HoldingTaxToolPage() {
           <Field label="보유 주택 공시가격 합계 (억원)" hint="공시가격은 통상 시세의 60~70% — 부동산공시가격알리미에서 확인" inputMode="decimal" placeholder="예: 9.5" value={housingEok} onChange={(e) => setHousingEok(e.target.value)} />
           <Toggle label="1세대 1주택" sub="기본공제 12억원 적용 (그 외 9억원)" value={is1Home && !is3Plus} onChange={(v) => { setIs1Home(v); if (v) setIs3Plus(false); }} />
           <Toggle label="3주택 이상 (조정대상지역 포함)" sub="종부세 중과세율 적용" value={is3Plus} onChange={(v) => { setIs3Plus(v); if (v) setIs1Home(false); }} />
-          <Toggle label="부부 공동명의 (1/2씩)" sub="종부세는 인별 과세 — 명의별 분할 계산 후 합산" value={joint} onChange={setJoint} />
+          <Toggle label="부부 공동명의 (1/2씩)" sub="종부세는 인별 과세 — 각자 9억 공제 후 합산" value={joint} onChange={setJoint} />
         </div>
 
         {/* 결과 */}
@@ -144,8 +144,8 @@ export default function HoldingTaxToolPage() {
           <div style={{ background: "rgba(201,146,10,0.06)", border: "1.5px solid rgba(201,146,10,0.25)", borderRadius: 14, padding: "14px 18px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}>
             <span style={{ fontSize: 22 }}>🏛️</span>
             <div style={{ flex: 1 }}>
-              <p style={{ fontSize: 13, fontWeight: 800, color: NAVY, margin: 0 }}>2027년부터 종부세 공제가 바뀝니다 (8·3 세제개편)</p>
-              <p style={{ fontSize: 11.5, color: "#8a7a4a", margin: "3px 0 0", lineHeight: 1.6 }}>거주 1주택 14억↑ · 비거주 1주택 9억↓ · 다주택 거주비율 연동 — 임대인 영향 정리 보기</p>
+              <p style={{ fontSize: 13, fontWeight: 800, color: NAVY, margin: 0 }}>2027년부터 종부세 공제가 바뀝니다 (12월 2일 국회 통과)</p>
+              <p style={{ fontSize: 11.5, color: "#8a7a4a", margin: "3px 0 0", lineHeight: 1.6 }}>실거주 1주택 14억 · 비거주 1주택 12억 유지 · 다주택은 거주 비율에 따라 — 임대인 영향 정리 보기</p>
             </div>
             <span style={{ fontSize: 13, color: "#c9920a", fontWeight: 800 }}>→</span>
           </div>

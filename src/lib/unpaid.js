@@ -19,6 +19,13 @@ export function trackedSince(t) {
   return Math.max(Number.isNaN(a) ? 0 : a, Number.isNaN(b) ? 0 : b) || null;
 }
 
+// 그 회차의 월세 납부 여부를 온리가 알 수 있는지 — 납부일이 지난 뒤에 등록(월세 입력)했거나 계약 시작 전인 회차는 알 수 없다
+export function cycleTracked(t, year, month) {
+  const dueEnd = new Date(year, month - 1, effectivePayDay(t.pay_day ?? t.payment_day ?? 5, year, month), 23, 59, 59).getTime();
+  const since = trackedSince(t), start = Date.parse(t.start_date || t.start || "");
+  return !(since && since > dueEnd) && !(start > dueEnd);
+}
+
 /**
  * 판정 대상 회차(연·월).
  *  - 이번 달 납부일이 지났으면 이번 달 몫.
@@ -35,6 +42,8 @@ export function dueCycle(t, now = new Date()) {
   if (today > eff) {
     // 납부일이 지난 뒤에 등록했거나 월세를 넣은 물건은 그 회차를 미납으로 보지 않는다 — 그 전 납부는 온리가 알 수 없는데,
     // 예전엔 첫 물건을 등록하자마자 대시보드·배지·메일이 "미납"으로 떠서 첫 화면이 거짓 경고였다 (2026-11-13). 샘플은 미납 예시를 보여줘야 하므로 예외.
+    const start = Date.parse(t.start_date || t.start || ""); // 계약 시작 전 납부일은 청구 대상이 아니다 (2026-12-16)
+    if (start > new Date(year, month - 1, eff, 23, 59, 59).getTime()) return null;
     const isSample = String(t.addr || t.address || "").includes("[샘플]");
     if (!isSample && since && since > new Date(year, month - 1, eff, 23, 59, 59).getTime()) return null;
     return { year, month };
@@ -43,6 +52,7 @@ export function dueCycle(t, now = new Date()) {
   if (eff < lastDay && effectivePayDay(raw, py, pm) < new Date(py, pm, 0).getDate()) return null;
   // 지난달 말 이후에 등록했거나 월세를 넣은 물건은 지난달 몫을 미납으로 보지 않는다
   if (since && since > new Date(year, month - 1, 1).getTime()) return null;
+  if (Date.parse(t.start_date || t.start || "") >= new Date(year, month - 1, 1).getTime()) return null; // 계약이 이번 달에 시작
   return { year: py, month: pm };
 }
 
@@ -65,6 +75,18 @@ export function overdueDays(t, year, month, now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.round((today - due) / 86400000);
   return days > 0 ? days : 0;
+}
+
+// 최근 N개월 중 월세 납부를 따질 수 있는 회차 — 입금 기록이 있거나, 온리가 추적하는 동안 납부일이 지난 회차 (수납률·미수금 집계용)
+export function rentCycles(t, payments, months = 12, now = new Date()) {
+  if (!(Number(t.rent) > 0)) return [];
+  const out = [];
+  for (let i = 0; i < months; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1), year = d.getFullYear(), month = d.getMonth() + 1;
+    const p = (payments || []).find((x) => (x.tid ?? x.tenant_id) === t.id && x.month === month && (x.year || year) === year && (x.status === "paid" || x.status === "partial"));
+    if (p || (t.status !== "공실" && t.status !== "퇴거" && cycleTracked(t, year, month) && overdueDays(t, year, month, now) > 0)) out.push({ year, month, got: Number(p?.amt ?? p?.amount) || 0, paid: p?.status === "paid" });
+  }
+  return out;
 }
 
 // 월세 미입력 물건 — 첫 화면에서 주소만 저장한 경우(rent 0·dep 0). 전세는 dep > 0 이라 해당하지 않는다.

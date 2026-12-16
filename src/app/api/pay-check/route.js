@@ -6,6 +6,7 @@
 // 토큰에 세입자·회차가 서명돼 있으므로 요청 본문의 다른 값은 믿지 않는다. 이미 완납·부분납부가 기록된 회차는 덮어쓰지 않는다.
 import { createClient } from "@supabase/supabase-js";
 import { verifyPayToken } from "../../../lib/payCheck";
+import { rentDue } from "../../../lib/rent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,13 +18,13 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { "C
 async function load(db, token) {
   const v = verifyPayToken(token);
   if (!v.ok) return { error: v.reason, status: v.reason === "expired" ? 410 : 400 };
-  const { data: tenant } = await db.from("tenants").select("id, user_id, name, address, rent").eq("id", v.tenantId).maybeSingle();
+  const { data: tenant } = await db.from("tenants").select("id, user_id, name, address, rent, p_type, business_name").eq("id", v.tenantId).maybeSingle();
   if (!tenant) return { error: "not_found", status: 404 }; // 메일을 받은 뒤 물건을 지운 경우
   const { data: rows } = await db.from("payments").select("status, amount, paid_date").eq("tenant_id", tenant.id).eq("year", v.year).eq("month", v.month);
   const recorded = (rows || []).find((p) => p.status === "paid") || (rows || []).find((p) => p.status === "partial") || null;
   return {
     tenant, year: v.year, month: v.month, recorded,
-    view: { name: tenant.name || "세입자", address: tenant.address || "", rent: Number(tenant.rent) || 0, year: v.year, month: v.month, recorded: recorded ? recorded.status : null },
+    view: { name: tenant.name || "세입자", address: tenant.address || "", rent: rentDue(tenant), year: v.year, month: v.month, recorded: recorded ? recorded.status : null },
   };
 }
 

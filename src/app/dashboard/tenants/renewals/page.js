@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "../../../../context/AppContext";
 import { SectionLabel, toast, EmptyState, Modal } from "../../../../components/shared";
 import { daysLeft } from "../../../../lib/constants";
+import { fmtManwon, renewalCapText } from "../../../../lib/rent";
 
 const FILTERS = [
   { key: 30,  label: "🚨 D-30 이내" },
@@ -18,8 +19,9 @@ function renderMessage(t, suggested) {
   const endDate = getEnd(t);
   const endStr = endDate ? new Date(endDate).toLocaleDateString("ko-KR") : "만료일";
   const currentRent = Number(t.rent) || 0;
-  const depStr = t.dep ? `보증금 ${(t.dep / 10000).toFixed(1)}억원 · ` : "";
-  return `[계약 갱신 관련 안내]\n${t.name || "임차인"}님께,\n\n안녕하세요, ${t.addr || "임대"} 임대인입니다.\n${endStr} 계약 만료를 앞두고 갱신 관련 말씀드리고자 연락드립니다.\n\n${depStr}주택임대차보호법상 계약 갱신 시 임대료 인상 상한은 5%입니다.\n이에 따라 다음 계약은 월 ${suggested.toLocaleString()}만원 (${suggested > currentRent ? "+" + (suggested - currentRent).toLocaleString() + "만원 인상" : "현재가 유지"})으로 제안드립니다.\n\n검토하시고 편하신 시간에 연락 주시면 감사하겠습니다.\n감사합니다.`;
+  const depStr = t.dep ? `보증금 ${fmtManwon(t.dep)}원 · ` : "";
+  const cap = renewalCapText(t);
+  return `[계약 갱신 관련 안내]\n${t.name || "임차인"}님께,\n\n안녕하세요, ${t.addr || "임대"} 임대인입니다.\n${endStr} 계약 만료를 앞두고 갱신 관련 말씀드리고자 연락드립니다.\n\n${cap ? `${cap}\n이에 따라 ` : ""}다음 계약은 ${depStr}월 ${suggested.toLocaleString()}만원 (${suggested > currentRent ? "+" + (suggested - currentRent).toLocaleString() + "만원 인상" : "현재가 유지"})으로 제안드립니다.\n\n검토하시고 편하신 시간에 연락 주시면 감사하겠습니다.\n감사합니다.`;
 }
 
 export default function RenewalsPage() {

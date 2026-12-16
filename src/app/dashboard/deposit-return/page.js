@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "../../../context/AppContext";
 import { supabase } from "../../../lib/supabase";
 import { SectionLabel, toast, Modal } from "../../../components/shared";
+import { rentDue } from "../../../lib/rent";
 import { latestPair, worsenedItems, conditionLabel } from "../../../lib/inspections";
 
 const C = {
@@ -16,7 +17,7 @@ const C = {
 // 집계 시작: 계약 시작일과 ownly 등록일(created_at) 중 늦은 달 (등록 전 기간은 기록이 없어 미납으로 오판하므로 제외).
 // 집계 끝: 이번 달(납부일이 지났을 때만)과 계약 종료월 중 이른 달. 월세는 현재 등록된 월세 기준.
 function unpaidMonths(t, payments, now = new Date()) {
-  const rent = Number(t.rent) || 0;
+  const rent = rentDue(t);
   if (rent <= 0) return [];
   const payDay = Number(t.pay_day ?? t.payment_day ?? 5);
   const starts = [t.start_date || t.start, t.created_at].filter(Boolean).map(d => new Date(d)).filter(d => !isNaN(d));

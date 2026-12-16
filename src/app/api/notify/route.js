@@ -13,6 +13,7 @@ import { ONBOARDING_STEPS, nextOnboardingStep, onboardingEmail } from "../../../
 import { autoAlimtalkTargets, sendTenantAlimtalk, kakaoUsedThisMonth } from "../../../lib/alimtalk";
 import { entitlementsOf } from "../../../lib/plan";
 import { dueCycle } from "../../../lib/unpaid";
+import { rentDue } from "../../../lib/rent";
 import { payCheckTargets, payCheckHeldIds, payCheckEmail } from "../../../lib/payCheck";
 
 const supabase = createClient(
@@ -119,7 +120,7 @@ function computeUnpaid(tenants, payments) {
     // paid 만 완납 — 부분납부(partial)는 잔액이 남았으므로 미납으로 잡는다
     if (rec("paid")) return null;
     const partial = rec("partial");
-    return { ...t, due: Math.max(0, (Number(t.rent) || 0) - (partial ? Number(partial.amount) || 0 : 0)), partialPaid: Boolean(partial), dueMonth: c.month };
+    return { ...t, due: Math.max(0, rentDue(t) - (partial ? Number(partial.amount) || 0 : 0)), partialPaid: Boolean(partial), dueMonth: c.month };
   }).filter(Boolean);
   return { month, year, unpaidTenants };
 }
@@ -294,7 +295,7 @@ async function sendMonthlyReport(userId, userEmail, tenants, payments) {
   }
 
   // 정책 매칭 상위 3건 (lib/policies — 서버에서도 동작)
-  const policyMatches = matchPolicies(tenants.map(t => ({ ...t, addr: t.address || t.addr }))).slice(0, 3);
+  const policyMatches = matchPolicies(tenants.map(t => ({ ...t, addr: t.address || t.addr, pType: t.p_type, sub: t.sub_type, dep: t.deposit, end_date: t.contract_end }))).slice(0, 3);
 
   const regionRows = regions.map(r => {
     const cmp = typeof r.diffPct === "number"
@@ -487,13 +488,13 @@ export async function GET(req) {
         if (autoOn) {
           const limit = entitlementsOf(u, planMap.get(u.id)).limits.kakaoMonthly || 0;
           if (limit > 0) {
-            const appTenants = tenants.map((t) => ({ id: t.id, name: t.name, phone: t.phone, addr: t.address, pType: t.p_type, sub: t.sub_type, rent: t.rent, maintenance: t.maintenance, pay_day: t.pay_day, status: t.status, end_date: t.contract_end, created_at: t.created_at, rent_set_at: t.rent_set_at }));
+            const appTenants = tenants.map((t) => ({ id: t.id, name: t.name, phone: t.phone, addr: t.address, pType: t.p_type, sub: t.sub_type, biz: t.business_name, start_date: t.start_date, rent: t.rent, maintenance: t.maintenance, pay_day: t.pay_day, status: t.status, end_date: t.contract_end, created_at: t.created_at, rent_set_at: t.rent_set_at }));
             const targets = autoAlimtalkTargets({ tenants: appTenants, payments: payments || [], logs: autoLogs.get(u.id) || [], settings: autoSettings, unpaidConfirmed: unpaidConfirmed.get(u.id) || [] });
             let used = targets.length ? await kakaoUsedThisMonth(supabase, u.id) : 0;
             for (const x of targets) {
               if (used >= limit) { summary.autoKakaoSkippedLimit++; continue; }
               if (dryRun) { (summary.autoKakaoPreview ||= []).push({ user: u.id.slice(0, 6), tenant: String(x.tenant.id).slice(0, 6), tab: x.tab, due: `${x.due.year}-${x.due.month}`, remain: x.remain ?? null }); used++; continue; }
-              const tenant = x.tab === "unpaid" ? { ...x.tenant, rent: x.remain } : x.tenant; // 부분납부면 잔액을 금액으로
+              const tenant = x.tab === "unpaid" ? { ...x.tenant, dueAmount: x.remain } : x.tenant; // 부분납부면 잔액을 금액으로
               const r = await sendTenantAlimtalk({ admin: supabase, userId: u.id, tenant, tab: x.tab, logType: x.logType });
               if (r.ok) { summary.autoKakaoSent++; used++; } else summary.autoKakaoFailed++;
             }

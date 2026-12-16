@@ -1,6 +1,8 @@
 // 수금 위험 예측 — 과거 납부 패턴 기반 이번 달 미납 위험도 계산
 // 순수 함수, 클라이언트/서버 공용
 
+import { cycleTracked, effectivePayDay } from "./unpaid.js";
+
 const HISTORY_MONTHS = 6;
 const ON_TIME_DAYS = 3; // pay_day ± 3일 이내면 정시
 const LATE_DAYS = 10;   // pay_day + 10일 초과면 지연
@@ -21,10 +23,9 @@ function monthsBack(n, fromYear, fromMonth) {
 // fromDate: 평가 기준 날짜 (기본 오늘 — 이번 달 제외하고 과거 6개월)
 export function calcPaymentRisk(tenant, allPayments, fromDate = new Date()) {
   const tid = tenant.id;
-  const payDay = Number(tenant.pay_day) || 5;
   const tenantPayments = (allPayments || []).filter(p => (p.tid || p.tenant_id) === tid);
 
-  if (tenantPayments.length === 0) {
+  if (tenantPayments.length === 0 || !(Number(tenant.rent) > 0)) { // 월세 없는 계약(관리비만·전세)은 평가하지 않는다
     return { score: 0, level: "unknown", reason: "이력 없음", history: [] };
   }
 
@@ -47,6 +48,9 @@ export function calcPaymentRisk(tenant, allPayments, fromDate = new Date()) {
       p => ((p.year || thisYear) === year) && p.month === month
     );
 
+    // 온리에 등록하기 전 달은 납부 여부를 알 수 없다 — 예전엔 모두 "미납"으로 세어 새로 등록한 세입자가 곧바로 고위험으로 떴다 (2026-12-16)
+    if ((!p || p.status === "unpaid") && !cycleTracked(tenant, year, month)) return;
+
     if (!p || p.status !== "paid") {
       unpaidCount++;
       history.push({ year, month, status: "unpaid" });
@@ -58,7 +62,7 @@ export function calcPaymentRisk(tenant, allPayments, fromDate = new Date()) {
         try {
           const paid = new Date(paidDate);
           // 기대 납부일 = (해당 연·월의 pay_day)
-          const expected = new Date(year, month - 1, Math.min(payDay, 28));
+          const expected = new Date(year, month - 1, effectivePayDay(tenant.pay_day, year, month));
           const delayDays = Math.max(0, Math.ceil((paid - expected) / 86400000));
           totalDelayDays += delayDays;
           delaySamples++;

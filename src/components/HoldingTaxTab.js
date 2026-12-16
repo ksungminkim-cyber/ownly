@@ -117,7 +117,7 @@ export default function HoldingTaxTab({ tenants = [] }) {
                 desc="중과세율 적용 (12억 초과분 2~5%)" />
               <CheckRow checked={isJoint} onChange={setIsJoint}
                 title="부부공동명의"
-                desc="종부세 50% 감면 가정 (실제는 명의별 분리 합산)" />
+                desc="명의별로 1/2씩 나눠 각자 9억 공제 후 합산" />
             </div>
           </div>
         </div>
@@ -142,7 +142,7 @@ export default function HoldingTaxTab({ tenants = [] }) {
             </div>
             <p style={{ fontSize: 12, color: "#8a8a9a", marginBottom: 12, lineHeight: 1.5 }}>매년 7월·9월 분납 (지자체 부과)</p>
             {[
-              { label: "주택분", value: result.propertyTax.housing, note: "공시가 × 60% × 0.1~0.4% (4구간)" },
+              { label: "주택분", value: result.propertyTax.housing, note: "공시가 × 60%(1주택 43~45%) × 0.1~0.4%" },
               { label: "건축물분 (상가)", value: result.propertyTax.commercial, note: "공시가 × 70% × 0.25%" },
               { label: "토지분 (별도합산)", value: result.propertyTax.land, note: "공시가 × 70% × 0.2~0.4% (3구간)" },
             ].map(({ label, value, note }) => (
@@ -174,7 +174,7 @@ export default function HoldingTaxTab({ tenants = [] }) {
                 </span>
               </div>
               <p style={{ fontSize: 11, color: "#6a6a7a", lineHeight: 1.6 }}>
-                공정시장가액(공시가×60%) - 공제 {(result.comprehensiveTax.housingDetail.exemption / 10000).toFixed(0)}억<br/>
+                (공시가 합계 - 공제 {(result.comprehensiveTax.housingDetail.exemption / 10000).toFixed(0)}억) × 60%<br/>
                 = 과세표준 <b>{result.comprehensiveTax.housingDetail.base.toLocaleString()}만원</b>
                 {is3Plus && <span style={{ color: "#e8445a", fontWeight: 700 }}> · 3주택+ 중과 적용</span>}
               </p>
@@ -188,7 +188,7 @@ export default function HoldingTaxTab({ tenants = [] }) {
                 </span>
               </div>
               <p style={{ fontSize: 11, color: "#6a6a7a", lineHeight: 1.6 }}>
-                토지 공정시장가액(공시가×80%) - 공제 80억<br/>
+                공시지가 합계 - 공제 {(result.comprehensiveTax.landDetail.exemption / 10000).toFixed(0)}억<br/>
                 = 과세표준 <b>{result.comprehensiveTax.landDetail.base.toLocaleString()}만원</b>
               </p>
             </div>

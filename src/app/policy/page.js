@@ -13,6 +13,7 @@ const TAG_COLORS = {
   "규제지역": { c: "#e8445a", bg: "rgba(232,68,90,0.08)" },
   "세제":     { c: "#c9920a", bg: "rgba(201,146,10,0.1)" },
   "대출·금융": { c: "#1e7fcb", bg: "rgba(30,127,203,0.08)" },
+  "상가":     { c: "#0d7a70", bg: "rgba(13,122,112,0.09)" },
   "공급":     { c: "#0fa573", bg: "rgba(15,165,115,0.08)" },
 };
 
@@ -42,12 +43,12 @@ export default function PolicyPage() {
           쏟아지는 부동산 대책,<br /><span className="gradient-text-2">임대인에게 영향 있는 것만</span> 정리했습니다
         </h1>
         <p style={{ fontSize: 14.5, color: "var(--text-muted)", lineHeight: 1.8, marginBottom: 16 }}>
-          8·3 세제개편안 · 8·13 공급/금융대책 · 규제지역 현황을 원문 기준으로 쉽게 풀었습니다.<br />
+          12월 2일 국회를 통과한 세제개편, 상가 관리비 공개 의무, 규제지역과 대출 변경을 쉽게 풀었습니다.<br />
           대시보드에 매물을 등록하면 <b style={{ color: "var(--text)" }}>내 매물과 겹치는 항목을 자동으로 표시</b>해 드립니다.
         </p>
         <div style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
           <span className="chip">최종 검토일 {POLICY_REVIEW_DATE}</span>
-          <span className="chip">대책 {POLICIES.length}건 · 항목 {POLICIES.reduce((s, p) => s + p.items.length, 0)}개</span>
+          <span className="chip">법·정책 {POLICIES.length}건 · 항목 {POLICIES.reduce((s, p) => s + p.items.length, 0)}개</span>
         </div>
       </section>
 

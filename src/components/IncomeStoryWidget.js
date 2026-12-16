@@ -1,6 +1,7 @@
 "use client";
 import { CountUp } from "./Trendy";
 import { getUnpaidTenantIds, rentMissing } from "../lib/unpaid";
+import { rentDue } from "../lib/rent";
 
 // 대시보드 첫 블록 — 이번 달 수금을 한 숫자와 수금률 링으로 보여준다.
 // 그라데이션 박스·이모지 없이 흰 바탕에 큰 숫자(세리프)와 가는 선만 쓴다.
@@ -15,7 +16,7 @@ export default function IncomeStoryWidget({ tenants = [], payments = [], onNavig
   const activeTenants = tenants.filter((t) => t.status !== "공실");
   if (activeTenants.length === 0) return null;
 
-  const expectedThisMonth = activeTenants.reduce((s, t) => s + (Number(t.rent) || 0), 0);
+  const expectedThisMonth = activeTenants.reduce((s, t) => s + rentDue(t), 0); // 부가세 별도 계약은 부가세를 더한 청구액 — 수금 기록이 부가세 포함 금액이라 맞춘다
   const paidThisMonth = payments
     .filter((p) => (p.status === "paid" || p.status === "partial") && (p.year || year) === year && p.month === month)
     .reduce((s, p) => s + (Number(p.amt ?? p.amount) || 0), 0);
@@ -26,8 +27,7 @@ export default function IncomeStoryWidget({ tenants = [], payments = [], onNavig
     .filter((p) => (p.status === "paid" || p.status === "partial") && (p.year || prevYear) === prevYear && p.month === prevMonth)
     .reduce((s, p) => s + (Number(p.amt ?? p.amount) || 0), 0);
 
-  const change = paidLastMonth > 0 ? Math.round(((paidThisMonth - paidLastMonth) / paidLastMonth) * 100) : null;
-  const annualGross = expectedThisMonth * 12;
+  const annualGross = activeTenants.reduce((s, t) => s + (Number(t.rent) || 0), 0) * 12;
   const collectionRate = expectedThisMonth > 0 ? Math.round((paidThisMonth / expectedThisMonth) * 100) : 0;
   const pct = Math.min(collectionRate, 100);
 
@@ -36,6 +36,9 @@ export default function IncomeStoryWidget({ tenants = [], payments = [], onNavig
 
   const today = now.getDate();
   const daysToCollect = activeTenants.filter((t) => Number(t.rent) > 0 && (t.pay_day || 5) >= today).length; // 월세 없는 물건(전세·월세 미입력)은 받을 돈이 없으므로 세지 않는다
+  // 아직 받을 날이 남은 달을 지난달 전체와 비교하면 늘 큰 폭의 감소로 보인다 — 더 받았을 때만 먼저 보여 준다
+  const rawChange = paidLastMonth > 0 ? Math.round(((paidThisMonth - paidLastMonth) / paidLastMonth) * 100) : null;
+  const change = daysToCollect > 0 && rawChange < 0 ? null : rawChange;
 
   const status =
     expectedThisMonth === 0 && activeTenants.some(rentMissing)

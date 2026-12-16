@@ -56,7 +56,7 @@ export default function PaymentReceiptPage() {
 
   const t = data.tenant;
   const landlord = data.landlord || {};
-  const total = rows.reduce((s, p) => s + (p.amount || t.rent || 0), 0);
+  const total = rows.reduce((s, p) => s + (p.amount || t.rentDue || 0), 0);
   const today = todayKST();
 
   return (
@@ -100,7 +100,7 @@ export default function PaymentReceiptPage() {
               ...(landlord.businessNo ? [["사업자등록번호", landlord.businessNo]] : []),
               ["임대차 기간", `${t.start_date || "—"} ~ ${t.contract_end || "—"}`],
               ["보증금", `${(t.deposit || 0).toLocaleString()}만원`],
-              ["월 임대료", `${(t.rent || 0).toLocaleString()}만원 (매월 ${t.pay_day}일)`],
+              ["월 임대료", `${(t.rent || 0).toLocaleString()}만원${t.rentDue > t.rent ? ` (부가세 포함 ${t.rentDue.toLocaleString()}만원)` : ""} (매월 ${Number(t.pay_day) === 99 ? "말일" : `${t.pay_day}일`})`],
             ].map(([label, value]) => (
               <tr key={label}>
                 <td style={{ width: 140, padding: "9px 12px", background: "#f7f6f3", border: "1px solid #e5e3dd", fontWeight: 700, color: "#5a5a6a", fontSize: 12 }}>{label}</td>
@@ -128,7 +128,7 @@ export default function PaymentReceiptPage() {
               {rows.map(p => (
                 <tr key={`${p.year}-${p.month}`}>
                   <td style={{ padding: "8px 12px", border: "1px solid #e5e3dd", fontWeight: 600 }}>{p.year}년 {p.month}월</td>
-                  <td style={{ padding: "8px 12px", border: "1px solid #e5e3dd", fontWeight: 700 }}>{(p.amount || t.rent || 0).toLocaleString()}만원</td>
+                  <td style={{ padding: "8px 12px", border: "1px solid #e5e3dd", fontWeight: 700 }}>{(p.amount || t.rentDue || 0).toLocaleString()}만원</td>
                   <td style={{ padding: "8px 12px", border: "1px solid #e5e3dd", color: "#5a5a6a" }}>{p.paid_date || "—"}</td>
                 </tr>
               ))}

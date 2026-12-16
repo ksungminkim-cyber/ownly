@@ -274,7 +274,7 @@ export default function OnboardingHero() {
               {checked.regulated
                 ? <span className="chip chip-danger">🏛️ 규제지역 해당 — 토지거래허가·조정대상지역</span>
                 : <span className="chip chip-success">🏛️ 규제지역 아님 (주소 기준 추정)</span>}
-              <span className="chip chip-info">등록하면 8·3 세제 등 관련 정책을 매물별로 매칭해드려요</span>
+              <span className="chip chip-info">등록하면 바뀐 세금·법 중 내 물건에 해당하는 것을 알려드려요</span>
             </div>
 
             {/* ③ 저장 */}

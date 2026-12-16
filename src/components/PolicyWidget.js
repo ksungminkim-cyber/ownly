@@ -10,6 +10,7 @@ const TAG_COLORS = {
   "규제지역": { c: "#e8445a", bg: "rgba(232,68,90,0.08)" },
   "세제":     { c: "#c9920a", bg: "rgba(201,146,10,0.1)" },
   "대출·금융": { c: "#1e7fcb", bg: "rgba(30,127,203,0.08)" },
+  "상가":     { c: "#0d7a70", bg: "rgba(13,122,112,0.09)" },
   "공급":     { c: "#0fa573", bg: "rgba(15,165,115,0.08)" },
 };
 
@@ -27,8 +28,8 @@ export default function PolicyWidget({ tenants }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           <span style={{ fontSize: 18 }}>🏛️</span>
           <div style={{ minWidth: 0 }}>
-            <p style={{ fontSize: 13, fontWeight: 800, color: "var(--text)", margin: 0 }}>최근 대책 중 내 매물 관련 {matches.length}건</p>
-            <p style={{ fontSize: 10.5, color: "var(--text-faint)", margin: "2px 0 0" }}>8·3 세제 · 8·13 대책 · 규제지역 기준 {POLICY_REVIEW_DATE} 검토</p>
+            <p style={{ fontSize: 13, fontWeight: 800, color: "var(--text)", margin: 0 }}>내 물건과 관련된 법·정책 {matches.length}건</p>
+            <p style={{ fontSize: 10.5, color: "var(--text-faint)", margin: "2px 0 0" }}>{POLICY_REVIEW_DATE} 검토 · 등록하신 물건 유형과 지역 기준</p>
           </div>
         </div>
         <button onClick={() => router.push("/policy")} className="btn btn-soft btn-sm" style={{ flexShrink: 0 }}>전체 보기</button>

@@ -6,6 +6,7 @@
 //  - signPayToken / verifyPayToken : 메일 링크용 서명 토큰 (HMAC-SHA256, CRON_SECRET)
 //  - payCheckEmail   : 메일 제목·본문 (HTML 틀은 크론 /api/notify 의 baseHtml 이 감싼다)
 import crypto from "crypto";
+import { rentDue } from "./rent.js";
 import { effectivePayDay, trackedSince } from "./unpaid.js"; // 확장자 명시 — 검증 스크립트가 node 로 이 파일을 직접 불러온다
 
 export const PAY_TOKEN_TTL_DAYS = 14;  // 메일 링크 유효 기간
@@ -43,6 +44,7 @@ export function payCheckTargets({ tenants = [], payments = [], logs = [], now = 
     if (effectivePayDay(t.pay_day ?? t.payment_day ?? 5, year, month) !== day) continue;
     const since = trackedSince(t); // 등록 시각과 월세 입력 시각 중 늦은 쪽
     if (since && since >= dueEnd) continue;
+    if (Date.parse(t.start_date || "") >= dueEnd) continue; // 계약 시작 전
     const recorded = payments.some((p) => (p.tenant_id ?? p.tid) === t.id && Number(p.month) === month && Number(p.year || year) === year && (p.status === "paid" || p.status === "partial"));
     if (recorded) continue;
     if (logs.some((l) => l.type === "pay_check" && l.tenant_id === t.id && Date.parse(l.sent_at) >= dueStart)) continue;
@@ -103,7 +105,7 @@ export function payCheckEmail({ year, month, day, tenants }, now = Date.now()) {
     rows.push(`
     <div style="border:1px solid #e8e6e0;border-radius:10px;padding:14px 16px;margin:0 0 10px;">
       <p style="margin:0;font-size:14px;font-weight:700;color:#1a2744;">${esc(t.name || "세입자")}${addr ? ` <span style="font-size:12px;font-weight:500;color:#8a8a9a;">· ${esc(addr)}</span>` : ""}</p>
-      <p style="margin:4px 0 12px;font-size:13px;color:#3a3a4a;">${month}월분 월세 ${(Number(t.rent) || 0).toLocaleString("ko-KR")}만원</p>
+      <p style="margin:4px 0 12px;font-size:13px;color:#3a3a4a;">${month}월분 월세 ${rentDue(t).toLocaleString("ko-KR")}만원</p>
       <a href="${link("paid")}" style="display:inline-block;padding:10px 18px;background:#1a2744;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">받았어요</a>
       <a href="${link("unpaid")}" style="display:inline-block;padding:9px 17px;margin-left:6px;border:1px solid #c9c7c0;color:#1a2744;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">아직이에요</a>
     </div>`);

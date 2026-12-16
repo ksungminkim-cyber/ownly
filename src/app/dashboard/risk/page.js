@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useApp } from "../../../context/AppContext";
 import { SectionLabel, EmptyState, InlineLoader, toast } from "../../../components/shared";
 import { isSampleTenant } from "../../../lib/sampleData";
-import { jeonseRatio, insuranceStatus, returnSchedule, registeredRentalChecks, summarizeRisk, RISK_BASIS, RISK_DISCLAIMER, RATIO_DANGER, RATIO_CAUTION, URGENT_RETURN_DAYS } from "../../../lib/depositRisk";
+import { isHome, jeonseRatio, insuranceStatus, returnSchedule, registeredRentalChecks, summarizeRisk, RISK_BASIS, RISK_DISCLAIMER, RATIO_DANGER, RATIO_CAUTION, URGENT_RETURN_DAYS } from "../../../lib/depositRisk";
 
 /* 만원 → "1.2억" / "3,000만" */
 function fmtMan(v) {
@@ -33,7 +33,7 @@ function InputHint({ children }) {
 function DepositTab({ list, today }) {
   const sched = useMemo(() => returnSchedule(list, today), [list, today]);
   const rows = useMemo(() => list.filter((t) => t.status !== "공실").map((t) => ({ t, r: jeonseRatio(t), ins: insuranceStatus(t, today) })), [list, today]);
-  const withDep = rows.filter((x) => x.r.deposit > 0);
+  const withDep = rows.filter((x) => x.r.deposit > 0 && isHome(x.t)); // 상가·토지는 전세가율·전세보증보험 대상이 아니다
   const missingInput = withDep.filter((x) => x.r.reason === "no_base" || x.ins.status === "missing").length;
   const maxMonth = Math.max(1, ...sched.months.map((m) => m.total));
 
@@ -43,7 +43,7 @@ function DepositTab({ list, today }) {
 
       <p className="section-eyebrow" style={{ marginBottom: 8 }}>물건별 보증금 위험</p>
       {withDep.length === 0 ? (
-        <EmptyState icon="🏦" title="보증금이 있는 물건이 없습니다" desc="물건 관리에서 보증금을 입력하면 전세가율과 보증보험을 점검합니다" />
+        <EmptyState icon="🏦" title={rows.some((x) => x.r.deposit > 0) ? "점검할 주택이 없습니다" : "보증금이 있는 물건이 없습니다"} desc={rows.some((x) => x.r.deposit > 0) ? "전세가율과 전세보증보험은 주택에만 해당합니다. 상가 보증금은 아래 반환 일정에서 확인하세요" : "물건 관리에서 보증금을 입력하면 전세가율과 보증보험을 점검합니다"} />
       ) : (
         <div className="surface-card" style={{ padding: 0, overflowX: "auto", marginBottom: 8 }}>
           <div style={{ minWidth: 680 }}>
@@ -182,7 +182,7 @@ export default function RiskPage() {
   const kpis = [
     { l: "전세가율 위험·주의", v: `${s.danger + s.caution}건`, sub: `위험 ${s.danger} · 주의 ${s.caution}${s.missingBase ? ` · 기준가 미입력 ${s.missingBase}` : ""}`, c: s.danger ? "#e8445a" : s.caution ? "#c9920a" : "#0fa573" },
     { l: "12개월 내 반환 보증금", v: `${fmtMan(s.returnTotal)}원`, sub: s.urgentReturnTotal ? `${URGENT_RETURN_DAYS}일 내 ${fmtMan(s.urgentReturnTotal)}원` : `${URGENT_RETURN_DAYS}일 내 없음`, c: s.urgentReturnTotal ? "#e8445a" : "var(--text-muted)" },
-    { l: "보증보험 미가입", v: `${s.insuranceMissing}건`, sub: "보증금 있는 물건 · 만기일 미입력 포함", c: s.insuranceMissing ? "#c9920a" : "#0fa573" },
+    { l: "보증보험 미가입", v: `${s.insuranceMissing}건`, sub: "보증금 있는 주택 · 만기일 미입력 포함", c: s.insuranceMissing ? "#c9920a" : "#0fa573" },
     { l: "등록임대 점검 필요", v: `${s.registeredAttention}건`, sub: `등록임대 ${s.registeredCount}건 중`, c: s.registeredAttention ? "#c9920a" : "#0fa573" },
   ];
 

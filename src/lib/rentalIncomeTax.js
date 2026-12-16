@@ -31,9 +31,9 @@ export const INCOME_TAX_BRACKETS = [
 export const PERSONAL_DEDUCTION = 150;
 // 소득세법 제25조 ① / 시행령 제53조 — 간주임대료: 3주택 이상 + 보증금 합계 3억 초과
 //   (보증금 합계 − 3억) × 60% × 정기예금이자율 − 해당 보증금 금융수익
-//   정기예금이자율(시행규칙 제23조)은 매년 고시 — 기본값 3.1% 는 2025년 귀속 기준으로 알려진 값이며
-//   2026년 귀속 고시율은 확인 필요 (화면에서 사용자가 수정 가능)
-export const DEEMED = { minHouses: 3, depositFloor: 30000, ratio: 0.6, defaultInterestRate: 0.031, interestRateConfirmed: false };
+//   정기예금이자율(시행규칙 제23조)은 매년 3월경 개정 — 3.1% 는 2026-05-22 시행본 기준 현행 값 (화면에서 사용자가 수정 가능)
+//   ※ 기준시가 12억 초과 주택만 2채 + 보증금 합계 12억 초과인 2주택자도 2026년 귀속분부터 과세되지만(§25①2) 이 계산에는 넣지 않았다
+export const DEEMED = { minHouses: 3, depositFloor: 30000, ratio: 0.6, defaultInterestRate: 0.031, interestRateConfirmed: true };
 
 const r1 = (v) => Math.round(v * 10) / 10; // 천원 단위(0.1만원) 반올림
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };

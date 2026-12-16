@@ -123,11 +123,12 @@ export default function CommercialToolPage() {
 
         {/* 핵심 규정 요약 */}
         <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 18, padding: "22px 20px", marginBottom: 16 }}>
-          <p style={{ fontSize: 12, fontWeight: 800, color: NAVY, marginBottom: 12 }}>상가 임대인이 꼭 아는 4가지</p>
+          <p style={{ fontSize: 12, fontWeight: 800, color: NAVY, marginBottom: 12 }}>상가 임대인이 꼭 아는 5가지</p>
           {[
             ["계약갱신요구권 10년", "임차인은 최초 계약일로부터 10년간 갱신을 요구할 수 있고, 정당한 사유 없이 거절할 수 없습니다. 환산보증금과 무관하게 적용됩니다."],
             ["임대료 인상 상한 5%", "환산보증금이 기준 이내라면 증액 청구는 5%를 넘을 수 없습니다. 기준 초과 상가는 상한이 없지만 과도한 인상은 분쟁 소지가 있습니다."],
             ["3기 연체 시 해지", "월세를 3개월분(3기) 연체하면 계약 해지와 갱신 거절이 가능합니다. 주택(2기)과 다릅니다."],
+            ["관리비 내역 제공 (2026-05-12 시행)", "임차인이 요청하면 관리비를 항목별 금액으로 나눠 알려줘야 합니다. 월 10만원 미만이면 항목만 알려주면 됩니다. 시행일 이후 체결·갱신한 계약 중 환산보증금이 기준 이내인 상가에 적용됩니다."],
             ["권리금 회수기회 보호", "계약 종료 6개월 전부터 종료 시까지 임차인의 권리금 회수를 방해하면 손해배상 책임이 생길 수 있습니다."],
           ].map(([t, s]) => (
             <div key={t} style={{ display: "flex", gap: 10, marginBottom: 12, alignItems: "flex-start" }}>

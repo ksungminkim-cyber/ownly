@@ -15,7 +15,7 @@ const CAT_ICON = {
 
 function monthKey(y, m) { return `${y}-${String(m).padStart(2, "0")}`; }
 
-function buildPaymentHistory(payments, startDate, payDay) {
+function buildPaymentHistory(payments, startDate, payDay, trackedSince) {
   const now = new Date();
   const months = [];
   const start = startDate ? new Date(startDate) : new Date(now.getFullYear(), now.getMonth() - 11, 1);
@@ -28,7 +28,9 @@ function buildPaymentHistory(payments, startDate, payDay) {
     const lastDay = new Date(y, m, 0).getDate();
     const dueDay = Math.min(Number(payDay) || lastDay, lastDay);
     const upcoming = isCur && now.getDate() <= dueDay && p?.status !== "paid" && p?.status !== "partial";
-    months.push({ y, m, p, upcoming, key: monthKey(y, m) });
+    // 임대인이 온리에 등록하기 전 달은 냈는지 알 수 없다 — "미납"이 아니라 "기록 없음" (2026-12-16)
+    const unknown = (!p || p.status === "unpaid") && !!trackedSince && trackedSince > new Date(y, m - 1, dueDay, 23, 59, 59).getTime();
+    months.push({ y, m, p, upcoming, unknown, key: monthKey(y, m) });
     cur.setMonth(cur.getMonth() - 1);
   }
   return months;
@@ -73,7 +75,7 @@ export default function TenantPortalPage() {
   const t = data.tenant;
   const payments = data.payments || [];
   const repairs = data.repairs || [];
-  const history = buildPaymentHistory(payments, t.start_date, t.pay_day);
+  const history = t.rentDue > 0 ? buildPaymentHistory(payments, t.start_date, t.pay_day, t.tracked_since) : []; // 관리비만 내는 계약은 월세 이력이 없다
   const payDayLabel = Number(t.pay_day) === 99 ? "매월 말일" : `매월 ${t.pay_day}일`;
   const daysLeft = t.contract_end ? Math.ceil((new Date(t.contract_end) - new Date()) / 86400000) : null;
   const openRepairs = repairs.filter(r => r.status === "open" || r.status === "in_progress").length;
@@ -118,7 +120,7 @@ export default function TenantPortalPage() {
             <div style={{ background: "#fff", borderRadius: 14, border: "1px solid #ebe9e3", marginBottom: 14 }}>
               {[
                 { label: "보증금", value: (t.deposit || 0).toLocaleString() + "만원" },
-                { label: "월세", value: (t.rent || 0).toLocaleString() + "만원" },
+                ...(t.rent > 0 ? [{ label: "월세", value: t.rent.toLocaleString() + "만원" + (t.rentDue > t.rent ? ` (부가세 포함 ${t.rentDue.toLocaleString()}만원)` : "") }] : []),
                 ...(t.maintenance > 0 ? [{ label: "관리비", value: t.maintenance.toLocaleString() + "만원" }] : []),
                 { label: "납부일", value: payDayLabel },
                 { label: "계약 시작", value: t.start_date || "—" },
@@ -137,15 +139,15 @@ export default function TenantPortalPage() {
         )}
 
         {tab === "payments" && (() => {
-          const dueCount = history.filter(h => !h.upcoming).length; // 납부일 전인 이번 달은 납부율·미납 건수에서 제외
+          const dueCount = history.filter(h => !h.upcoming && !h.unknown).length; // 납부일 전인 이번 달은 납부율·미납 건수에서 제외
           const paidCount = history.filter(h => h.p?.status === "paid").length;
           const rate = dueCount > 0 ? Math.round((paidCount / dueCount) * 100) : 0;
           const nowD = new Date();
           const curMonthPay = payments.find(p => p.year === nowD.getFullYear() && p.month === nowD.getMonth() + 1);
-          const curPaid = curMonthPay?.status === "paid";
+          const curPaid = t.rentDue > 0 ? curMonthPay?.status === "paid" : !!curMonthPay?.maintenance_paid;
           const curPartial = curMonthPay?.status === "partial"; // 부분납부 — 잔액 = 월세 - 받은 금액
-          const curRemain = Math.max(0, (t.rent || 0) - (Number(curMonthPay?.amount) || 0));
-          const totalDue = (t.rent || 0) + (t.maintenance || 0);
+          const curRemain = Math.max(0, t.rentDue - (Number(curMonthPay?.amount) || 0));
+          const totalDue = t.rentDue + (t.maintenance || 0);
           return (
             <>
               {/* 이번 달 청구서 — 임대인이 링크만 공유해도 고지서 역할 */}
@@ -156,7 +158,7 @@ export default function TenantPortalPage() {
                       <p style={{ fontSize: 11, fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: ".5px", marginBottom: 4 }}>🧾 {nowD.getMonth() + 1}월 청구서</p>
                       <p className="num" style={{ fontSize: 22, fontWeight: 900, color: "var(--text)", margin: 0 }}>{totalDue.toLocaleString()}만원</p>
                       <p style={{ fontSize: 11, color: "var(--text-muted)", margin: "3px 0 0" }}>
-                        월세 {(t.rent || 0).toLocaleString()}만원{(t.maintenance || 0) > 0 && ` + 관리비 ${t.maintenance.toLocaleString()}만원`} · 납부일 {payDayLabel}
+                        {[t.rentDue > 0 && `월세 ${t.rentDue.toLocaleString()}만원`, t.maintenance > 0 && `관리비 ${t.maintenance.toLocaleString()}만원`].filter(Boolean).join(" + ")} · 납부일 {payDayLabel}
                       </p>
                     </div>
                     <span className={`chip ${curPaid ? "chip-success" : "chip-warn"}`} style={{ fontSize: 12 }}>
@@ -166,10 +168,10 @@ export default function TenantPortalPage() {
                 </div>
               )}
               {/* 납부 요약 카드 */}
-              {history.length > 0 && (
+              {dueCount > 0 && (
                 <div className="surface-card" style={{ padding: "16px 18px", marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                   <div>
-                    <p style={{ fontSize: 11, fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: ".5px", marginBottom: 4 }}>최근 {history.length}개월 납부율</p>
+                    <p style={{ fontSize: 11, fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: ".5px", marginBottom: 4 }}>최근 {dueCount}개월 납부율</p>
                     <p className="num" style={{ fontSize: 24, fontWeight: 900, color: rate >= 90 ? "#0fa573" : rate >= 70 ? "#e8960a" : "#e8445a" }}>{rate}%</p>
                   </div>
                   <div style={{ textAlign: "right" }}>
@@ -180,7 +182,7 @@ export default function TenantPortalPage() {
               )}
 
               <button onClick={() => router.push(`/portal/${tenantId}/receipt`)} className="btn btn-soft" style={{ width: "100%", marginBottom: 12 }}>
-                🧾 납부확인서 발급 — 연말정산 월세 세액공제용
+                {t.pType === "주거" ? "납부확인서 발급 — 연말정산 월세 세액공제용" : "납부확인서 발급"}
               </button>
 
               <div className="surface-card" style={{ overflow: "hidden", padding: 0 }}>
@@ -199,8 +201,8 @@ export default function TenantPortalPage() {
                         {row.p?.paid_date && <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>{row.p.paid_date} 납부</p>}
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span className="num" style={{ fontSize: 14, fontWeight: 800, color: "var(--text)" }}>{(row.p?.amount || t.rent || 0).toLocaleString()}만원</span>
-                        <span className={`chip ${paid ? "chip-success" : partial ? "chip-warn" : row.upcoming ? "chip-info" : "chip-danger"}`} style={{ fontSize: 10 }}>{paid ? "✓ 납부" : row.upcoming ? "납부 예정" : partial ? `부분납부 · 잔액 ${Math.max(0, (t.rent || 0) - (Number(row.p.amount) || 0)).toLocaleString()}만원` : "미납"}</span>
+                        <span className="num" style={{ fontSize: 14, fontWeight: 800, color: "var(--text)" }}>{(row.p?.amount || t.rentDue).toLocaleString()}만원</span>
+                        <span className={`chip ${paid ? "chip-success" : partial ? "chip-warn" : row.upcoming ? "chip-info" : row.unknown ? "" : "chip-danger"}`} style={{ fontSize: 10 }}>{paid ? "✓ 납부" : row.upcoming ? "납부 예정" : row.unknown ? "기록 없음" : partial ? `부분납부 · 잔액 ${Math.max(0, t.rentDue - (Number(row.p.amount) || 0)).toLocaleString()}만원` : "미납"}</span>
                       </div>
                     </div>
                   );

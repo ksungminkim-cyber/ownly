@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import PlanGate from "../../../../components/PlanGate";
 import { useApp } from "../../../../context/AppContext";
 import { daysLeft } from "../../../../lib/constants";
-import { getUnpaidTenantIds, effectivePayDay } from "../../../../lib/unpaid";
+import { getUnpaidTenantIds, effectivePayDay, dueCycle } from "../../../../lib/unpaid";
+import { rentDue } from "../../../../lib/rent";
 
 const C = {
   navy:"#1a2744", amber:"#e8960a", rose:"#e8445a", emerald:"#0fa573",
@@ -31,10 +32,11 @@ function getPreviewMsg(t, tabKey) {
   const todayStr = today.toLocaleDateString("ko-KR");
   const name    = t.name || "임차인";
   const addr    = t.addr || "해당 물건";
-  const rent    = (t.rent || 0).toLocaleString();
+  const amount  = t.dueAmount ?? rentDue(t);
+  const rent    = amount.toLocaleString();
   const mgt     = (t.maintenance || 0).toLocaleString();
-  const total   = ((t.rent || 0) + (t.maintenance || 0)).toLocaleString();
-  const payDay  = t.pay_day || 5;
+  const total   = (amount + (t.maintenance || 0)).toLocaleString();
+  const payDay  = effectivePayDay(t.pay_day, today.getFullYear(), today.getMonth() + 1); // 말일(99)은 그달 마지막 날
   // 납부일까지 남은 일수 — 이번 달 납부일이 지났으면 다음 달 납부일 기준 (/api/kakao/send 와 동일)
   const payDueRaw = payDay - today.getDate();
   const payDLeft  = payDueRaw >= 0 ? payDueRaw : payDueRaw + new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
@@ -274,7 +276,12 @@ function KakaoAlertContent() {
   // 미납은 대시보드·크론과 같은 판정(lib/unpaid) — 납부일이 지났고 완납 기록이 없는 세입자만. 납부일 전·공실·전세(월세 0)는 제외
   const unpaidIds = getUnpaidTenantIds(tenants, payments, now);
   const occupied  = tenants.filter(t => t.status !== "공실" && t.status !== "퇴거");
-  const unpaid    = occupied.filter(t => unpaidIds.has(t.id));
+  // 부분납부면 잔액만 안내한다 — 크론 자동 발송과 같은 금액
+  const unpaid    = occupied.filter(t => unpaidIds.has(t.id)).map(t => {
+    const c = dueCycle(t, now);
+    const p = c && payments.find(x => (x.tid || x.tenant_id) === t.id && x.month === c.month && (x.year || c.year) === c.year && x.status === "partial");
+    return p ? { ...t, dueAmount: Math.max(0, rentDue(t) - (Number(p.amt) || 0)) } : t;
+  });
   const upcoming  = occupied.filter(t => {
     if (!(Number(t.rent) > 0) || paidTids.has(t.id) || unpaidIds.has(t.id)) return false;
     const d = effectivePayDay(t.pay_day, year, month) - today; // 말일(99)·짧은 달 반영
@@ -304,7 +311,7 @@ function KakaoAlertContent() {
       const res = await fetch("/api/kakao/send", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-        body: JSON.stringify({ tab: tabKey || tab, tenant: { ...t, daysLeft: dl, daysUntilPay: (t.pay_day || 5) - today }, userId: user?.id }),
+        body: JSON.stringify({ tab: tabKey || tab, tenant: { ...t, daysLeft: dl, daysUntilPay: effectivePayDay(t.pay_day, year, month) - today }, userId: user?.id }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) { setError(e => ({ ...e, [key]: data.error || "발송 실패" })); }
@@ -376,7 +383,7 @@ function KakaoAlertContent() {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
             <h1 style={{ fontSize: 22, fontWeight: 900, color: "var(--text)", letterSpacing: "-.4px" }}>카카오 알림 발송</h1>
-            <span style={{ fontSize: 10, fontWeight: 800, color: C.amber, background: "rgba(232,150,10,0.12)", padding: "3px 8px", borderRadius: 6 }}>PRO</span>
+            <span style={{ fontSize: 10, fontWeight: 800, color: C.amber, background: "rgba(232,150,10,0.12)", padding: "3px 8px", borderRadius: 6 }}>플러스</span>
           </div>
           <p style={{ fontSize: 13, color: C.muted }}>미납·납부예정·계약만료 세입자에게 카카오 알림톡을 발송합니다</p>
         </div>
@@ -417,7 +424,7 @@ function KakaoAlertContent() {
               {tab === "unpaid" ? "미납 건이 없어요!" : tab === "upcoming" ? "납부일 D-3 이내 세입자 없음" : "만료 임박 계약 없음"}
             </p>
             <p style={{ fontSize: 13, color: C.muted }}>
-              {tab === "unpaid" ? "모든 세입자가 이번 달 납부 완료" : tab === "upcoming" ? "납부일 D-3 이내인 미납 세입자가 없습니다" : "60일 이내 만료 예정인 계약이 없습니다"}
+              {tab === "unpaid" ? "납부일이 지났는데 월세 기록이 없는 세입자가 없습니다" : tab === "upcoming" ? "납부일 D-3 이내인 미납 세입자가 없습니다" : "60일 이내 만료 예정인 계약이 없습니다"}
             </p>
           </div>
         ) : (
@@ -429,8 +436,8 @@ function KakaoAlertContent() {
               const errMsg       = error[key];
               const dl           = daysLeft(t.end_date || t.end || "");
               const hasMgt       = isOwnerMgt(t) && (t.maintenance || 0) > 0;
-              const dispAmt      = (t.rent || 0) + (hasMgt ? (t.maintenance || 0) : 0);
-              const payDay       = t.pay_day || 5;
+              const dispAmt      = (t.dueAmount ?? rentDue(t)) + (hasMgt ? (t.maintenance || 0) : 0);
+              const payDay       = effectivePayDay(t.pay_day, year, month);
               const daysUntilPay = payDay - today;
 
               return (
