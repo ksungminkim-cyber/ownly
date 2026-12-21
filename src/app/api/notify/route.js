@@ -415,8 +415,8 @@ export async function GET(req) {
     return new Response(`<!-- ${m.subject} -->` + baseHtml(m.title, m.body, m.cta), { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
   const dryRun = params.get("dryRun") === "1";
-  // 기존 가입자 종료 안내 메일은 운영자가 문구·대상을 확인한 뒤 Vercel 환경변수 LEGACY_NOTICE_SEND=1 로 켠다. 꺼져 있으면 대상만 summary 에 남긴다
-  const legacySendOn = process.env.LEGACY_NOTICE_SEND === "1" && !dryRun;
+  // 기존 가입자 종료 안내 메일 — 운영자 결정(2026-12-21)으로 기본 발송. 멈추려면 Vercel 환경변수 LEGACY_NOTICE_SEND=0 (그때는 대상만 summary 에 남긴다)
+  const legacySendOn = process.env.LEGACY_NOTICE_SEND !== "0" && !dryRun;
 
   const summary = { processed: 0, legacyNoticeSent: 0, legacyNoticeSendOn: legacySendOn, onboardingSent: 0, autoKakaoSent: 0, autoKakaoFailed: 0, autoKakaoSkippedLimit: 0, payCheckSent: 0, unpaidSent: 0, smsSent: 0, digestSent: 0, monthlySent: 0, skippedOptOut: 0, skippedRecent: 0, skippedNothing: 0, errors: 0, elapsedMs: 0 };
   const started = Date.now();
