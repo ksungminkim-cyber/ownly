@@ -4,6 +4,7 @@ import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import { CountUp } from "./Trendy";
 import { FREE_TAGLINE } from "../lib/constants";
 import DotText from "./DotText";
+import { Store, Home, Building2, Wallet, CalendarDays, MessageCircle } from "lucide-react";
 
 /**
  * 랜딩 첫 화면 — 3D 인터랙티브 히어로
@@ -176,12 +177,12 @@ export default function LandingHero3D({ user, abHeadline, onStart, onLogin }) {
               {/* 물건 리스트 */}
               <div style={{ padding: "6px 16px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
                 {[
-                  { icon: "🏪", name: "GS25 편의점 · 1층 상가", rent: "280만", tag: "납부완료", c: "#0fa573" },
-                  { icon: "🏠", name: "래미안 304호 · 아파트", rent: "120만", tag: "D-45 만료", c: "#e8960a" },
-                  { icon: "🏢", name: "선릉 오피스텔 702호", rent: "95만", tag: "미납 1건", c: "#e8445a" },
+                  { icon: Store, name: "GS25 편의점 · 1층 상가", rent: "280만", tag: "납부완료", c: "#0fa573" },
+                  { icon: Home, name: "래미안 304호 · 아파트", rent: "120만", tag: "D-45 만료", c: "#e8960a" },
+                  { icon: Building2, name: "선릉 오피스텔 702호", rent: "95만", tag: "미납 1건", c: "#e8445a" },
                 ].map((r) => (
                   <div key={r.name} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", background: "#faf9f6", border: "1px solid #f0efe9", borderRadius: 11 }}>
-                    <span style={{ fontSize: 16 }}>{r.icon}</span>
+                    <r.icon size={15} color="#5b5b6a" strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0 }} />
                     <span style={{ fontSize: 11.5, fontWeight: 700, color: "#1a2744", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</span>
                     <span className="num" style={{ fontSize: 11.5, fontWeight: 800, color: "#1a2744" }}>{r.rent}</span>
                     <span style={{ fontSize: 9.5, fontWeight: 800, color: r.c, background: r.c + "16", padding: "3px 8px", borderRadius: 10, whiteSpace: "nowrap" }}>{r.tag}</span>
@@ -193,7 +194,7 @@ export default function LandingHero3D({ user, abHeadline, onStart, onLogin }) {
             {/* ── 떠다니는 카드 1: 입금 알림 (우상단) ── */}
             <motion.div className="hf-card hf-1" style={{ x: f1x, y: f1y }}>
               <div className="hero-float-a" style={{ background: "#fff", border: "1px solid #e6f5ef", borderRadius: 14, padding: "10px 14px", boxShadow: "0 14px 38px rgba(15,165,115,0.22)", display: "flex", alignItems: "center", gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(15,165,115,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>💰</div>
+                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(15,165,115,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Wallet size={16} color="#0fa573" aria-hidden="true" /></div>
                 <div>
                   <p style={{ fontSize: 11, fontWeight: 800, color: "#1a2744", margin: 0 }}>월세 입금 확인</p>
                   <p className="num" style={{ fontSize: 12, fontWeight: 900, color: "#0fa573", margin: 0 }}>+2,800,000원</p>
@@ -204,7 +205,7 @@ export default function LandingHero3D({ user, abHeadline, onStart, onLogin }) {
             {/* ── 떠다니는 카드 2: 계약 만료 알림 (좌하단) ── */}
             <motion.div className="hf-card hf-2" style={{ x: f2x, y: f2y }}>
               <div className="hero-float-b" style={{ background: "#fff", border: "1px solid #fdf0dc", borderRadius: 14, padding: "10px 14px", boxShadow: "0 14px 38px rgba(232,150,10,0.2)", display: "flex", alignItems: "center", gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(232,150,10,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>📅</div>
+                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(232,150,10,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><CalendarDays size={16} color="#e8960a" aria-hidden="true" /></div>
                 <div>
                   <p style={{ fontSize: 11, fontWeight: 800, color: "#1a2744", margin: 0 }}>계약 만료 D-45</p>
                   <p style={{ fontSize: 10.5, fontWeight: 600, color: "#8a8a9a", margin: 0 }}>갱신 협상 알림 예약됨</p>
@@ -215,7 +216,7 @@ export default function LandingHero3D({ user, abHeadline, onStart, onLogin }) {
             {/* ── 떠다니는 카드 3: 카카오 알림톡 (우하단) ── */}
             <motion.div className="hf-card hf-3" style={{ x: f3x, y: f3y }}>
               <div className="hero-float-a" style={{ animationDelay: "-2.5s", background: "#fff", border: "1px solid #f4f1e4", borderRadius: 14, padding: "9px 13px", boxShadow: "0 14px 38px rgba(26,39,68,0.16)", display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 15 }}>💬</span>
+                <MessageCircle size={15} color="#1a2744" aria-hidden="true" />
                 <p style={{ fontSize: 10.5, fontWeight: 700, color: "#1a2744", margin: 0 }}>미납 알림톡 원클릭 발송 <span className="pulse-dot" style={{ display: "inline-block", marginLeft: 4, verticalAlign: "middle" }} /></p>
               </div>
             </motion.div>

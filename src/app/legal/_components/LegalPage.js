@@ -91,7 +91,7 @@ export default function LegalPage({ title, subtitle, effectiveDate, sections }) 
       {/* 푸터 */}
       <div style={{ borderTop: "1px solid #e8e6e0", background: "#f5f4f0", padding: "20px 24px" }}>
         <div style={{ maxWidth: 860, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <p style={{ fontSize: 11, color: "#b0b0be" }}>© 2025 McLean Inc. All rights reserved.</p>
+          <p style={{ fontSize: 11, color: "#b0b0be" }}>© {new Date().getFullYear()} McLean Inc. All rights reserved.</p>
           <div style={{ display: "flex", gap: 16 }}>
             {[
               { label: "개인정보 처리방침", href: "/legal/privacy" },

@@ -198,7 +198,7 @@ export default function SiteFooter({ hasFixedBar = false }) {
             </span>
             <span>📍 경기도 김포시 양촌읍 유현삭시로241번길 86 · 📞 <span style={{ whiteSpace: "nowrap" }}>02-334-2211</span> · ✉ <span style={{ whiteSpace: "nowrap" }}>inquiry@mclean21.com</span> · 고객센터 평일 <span style={{ whiteSpace: "nowrap" }}>10:00~18:00</span> · 카카오톡 채널 <a href="http://pf.kakao.com/_ZBcxhX" target="_blank" rel="noopener noreferrer" style={{ color: "#a0a0b0", textDecoration: "underline" }}>온리_ownly</a> (@온리_ownly)</span>
           </div>
-          <span style={{ fontSize: 11, color: "#b0b0be", whiteSpace: "nowrap", flexShrink: 0 }}>© 2025 McLean Inc.</span>
+          <span style={{ fontSize: 11, color: "#b0b0be", whiteSpace: "nowrap", flexShrink: 0 }}>© {new Date().getFullYear()} McLean Inc.</span>
         </div>
 
       </div>

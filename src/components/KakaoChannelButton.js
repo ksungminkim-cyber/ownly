@@ -66,18 +66,20 @@ export default function KakaoChannelButton() {
       )}
 
       {/* 플로팅 버튼 — 하단 가격바(랜딩) 또는 BottomNav(대시보드)와 안 겹치도록 위로 */}
+      {/* 모바일에서는 화면 폭이 좁아 본문(대시보드 예시 숫자 등)을 가리므로 작게·가장자리로 */}
+      <style>{`.kakao-fab{position:fixed;bottom:92px;right:20px;width:60px;height:60px;font-size:28px}@media (max-width:640px){.kakao-fab{bottom:76px;right:12px;width:46px;height:46px;font-size:21px}}`}</style>
       <button
+        className="kakao-fab"
         onClick={() => setOpen(o => !o)}
         aria-label="카카오톡 채널 문의"
         title={`카카오톡 채널 ${CHANNEL_ID} 문의`}
         style={{
-          position: "fixed", bottom: 92, right: 20, zIndex: 998,
-          width: 60, height: 60, borderRadius: "50%",
+          zIndex: 998,
+          borderRadius: "50%",
           background: "#fee500",
           border: "none", cursor: "pointer",
           boxShadow: "0 8px 24px rgba(254,229,0,0.5), 0 4px 12px rgba(0,0,0,0.15)",
           display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: 28,
           transition: "transform .15s",
         }}
         onMouseEnter={e => e.currentTarget.style.transform = "scale(1.06)"}
