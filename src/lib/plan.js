@@ -49,6 +49,13 @@ export function isLegacyFreeUser(user, now = new Date()) {
   return created < new Date(LEGACY_SIGNUP_BEFORE) && now < new Date(LEGACY_FREE_UNTIL);
 }
 
+// 기존 가입자 혜택이 끝나 무료 플랜으로 내려온 유저 — 전환 안내 화면용 (구독·체험 중이면 false)
+export function isLegacyEnded(user, sub, now = new Date()) {
+  const created = user?.created_at ? new Date(user.created_at) : null;
+  if (!created || Number.isNaN(created.getTime())) return false;
+  return created < new Date(LEGACY_SIGNUP_BEFORE) && now >= new Date(LEGACY_FREE_UNTIL) && activePlanOf(sub, now) === "free";
+}
+
 // 유저가 지금 쓸 수 있는 플랜과 한도 (화면·서버 공통의 단일 판정)
 //  1) 유료·체험 구독이 살아 있으면 그 플랜의 한도
 //  2) 아니지만 기존 가입자 무료 기간이면 플러스 한도에 실비 항목(내용증명·알림톡·AI)만 LEGACY_LIMITS

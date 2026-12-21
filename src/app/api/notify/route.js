@@ -11,7 +11,9 @@ import { matchPolicies } from "../../../lib/policies";
 import { internalHeaders } from "../../../lib/ratelimit";
 import { ONBOARDING_STEPS, nextOnboardingStep, onboardingEmail } from "../../../lib/onboardingEmail";
 import { autoAlimtalkTargets, sendTenantAlimtalk, kakaoUsedThisMonth } from "../../../lib/alimtalk";
-import { entitlementsOf } from "../../../lib/plan";
+import { entitlementsOf, paidPlanOf } from "../../../lib/plan";
+import { LEGACY_SIGNUP_BEFORE } from "../../../lib/constants";
+import { LEGACY_NOTICE_STAGES, legacyDaysLeft, nextLegacyStage, legacyNoticeEmail } from "../../../lib/legacyNotice";
 import { dueCycle } from "../../../lib/unpaid";
 import { feeOnly, cycleDue, cyclePaid } from "../../../lib/rent";
 import { payCheckTargets, payCheckHeldIds, payCheckEmail } from "../../../lib/payCheck";
@@ -405,9 +407,18 @@ export async function GET(req) {
     const m = onboardingEmail(previewStep, { createdAt: params.get("createdAt") || new Date().toISOString() });
     return new Response(`<!-- ${m.subject} -->` + baseHtml(m.title, m.body, m.cta), { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
+  // ?previewLegacy=d10|d3|d0&props=5 → 기존 가입자 혜택 종료 안내 메일 HTML 미리보기
+  const previewLegacy = params.get("previewLegacy");
+  if (previewLegacy && LEGACY_NOTICE_STAGES.some((s) => s.stage === previewLegacy)) {
+    const stageDays = LEGACY_NOTICE_STAGES.find((s) => s.stage === previewLegacy).daysLeft;
+    const m = legacyNoticeEmail(previewLegacy, { daysLeft: stageDays, propertyCount: Number(params.get("props")) || 0 });
+    return new Response(`<!-- ${m.subject} -->` + baseHtml(m.title, m.body, m.cta), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
   const dryRun = params.get("dryRun") === "1";
+  // 기존 가입자 종료 안내 메일은 운영자가 문구·대상을 확인한 뒤 Vercel 환경변수 LEGACY_NOTICE_SEND=1 로 켠다. 꺼져 있으면 대상만 summary 에 남긴다
+  const legacySendOn = process.env.LEGACY_NOTICE_SEND === "1" && !dryRun;
 
-  const summary = { processed: 0, onboardingSent: 0, autoKakaoSent: 0, autoKakaoFailed: 0, autoKakaoSkippedLimit: 0, payCheckSent: 0, unpaidSent: 0, smsSent: 0, digestSent: 0, monthlySent: 0, skippedOptOut: 0, skippedRecent: 0, skippedNothing: 0, errors: 0, elapsedMs: 0 };
+  const summary = { processed: 0, legacyNoticeSent: 0, legacyNoticeSendOn: legacySendOn, onboardingSent: 0, autoKakaoSent: 0, autoKakaoFailed: 0, autoKakaoSkippedLimit: 0, payCheckSent: 0, unpaidSent: 0, smsSent: 0, digestSent: 0, monthlySent: 0, skippedOptOut: 0, skippedRecent: 0, skippedNothing: 0, errors: 0, elapsedMs: 0 };
   const started = Date.now();
   const now = new Date();
   const kstNow = new Date(Date.now() + 9 * 3600000);
@@ -560,6 +571,30 @@ export async function GET(req) {
       }
     };
 
+    // 기존 가입자 무료 혜택 종료 안내 (D-10·D-3·당일) — 위 알림들과 별개로 한 단계에 한 통
+    const legacyDays = legacyDaysLeft();
+    const legacyBefore = Date.parse(LEGACY_SIGNUP_BEFORE);
+    const legacyNotice = async (u) => {
+      if (legacyDays < 0 || !u.email || !u.email_confirmed_at) return;
+      if (!(Date.parse(u.created_at) < legacyBefore)) return;
+      if (paidPlanOf(planMap.get(u.id)) !== "free") return; // 이미 결제 구독 중
+      if (subMap.get(u.id)?.weekly_digest === false) return; // 이메일 수신 거부 — 화면 안내로만 알린다
+      try {
+        const sentStages = LEGACY_NOTICE_STAGES.map((s) => s.stage).filter((s) => lastSent.has(`${u.id}|legacy_end_${s}|email`));
+        const stage = nextLegacyStage({ daysLeft: legacyDays, sentStages });
+        if (!stage) return;
+        const { data: rows } = await supabase.from("tenants").select("name,address").eq("user_id", u.id);
+        const propertyCount = (rows || []).filter((t) => !isSampleRow(t)).length;
+        if (!legacySendOn) { (summary.legacyNoticePreview ||= []).push({ user: u.id.slice(0, 6), stage, daysLeft: legacyDays, properties: propertyCount }); return; }
+        const m = legacyNoticeEmail(stage, { daysLeft: legacyDays, propertyCount });
+        const result = await sendEmail({ to: u.email, subject: m.subject, html: baseHtml(m.title, m.body, m.cta) });
+        if (result?.sent) { summary.legacyNoticeSent++; await logSent(u.id, `legacy_end_${stage}`, "email"); }
+      } catch (e) {
+        summary.errors++;
+        console.error("cron-notify legacy notice error:", u.id, e?.message);
+      }
+    };
+
     let page = 1;
     const perPage = 200;
     for (;;) {
@@ -568,6 +603,7 @@ export async function GET(req) {
       const users = data?.users || [];
       if (users.length === 0) break;
       await runPool(users, CONCURRENCY, processUser);
+      await runPool(users, CONCURRENCY, legacyNotice);
       if (users.length < perPage) break;
       page++;
     }
