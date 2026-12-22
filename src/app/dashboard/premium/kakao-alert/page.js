@@ -257,6 +257,8 @@ function KakaoAlertContent() {
   const [sending, setSending] = useState({});
   const [error, setError] = useState({});
   const [previewModal, setPreviewModal] = useState(null);
+  // ?tid= 로 들어오면(수금 화면·미납 메일·결제 완료 후) 그 세입자 미납 알림톡 미리보기를 바로 연다 — PlanGate 뒤라 클라이언트에서만 마운트됨
+  const [focusTid, setFocusTid] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tid")));
   const [selected, setSelected] = useState(new Set()); // 일괄 발송 대상
   const [bulkSending, setBulkSending] = useState(false);
   const [logs, setLogs] = useState([]);
@@ -294,6 +296,9 @@ function KakaoAlertContent() {
   });
 
   const counts = { unpaid: unpaid.length, upcoming: upcoming.length, expiring: expiring.length };
+  const focusTenant = focusTid && !previewModal ? unpaid.find(t => t.id === focusTid) : null;
+  const preview = previewModal || (focusTenant ? { tenant: focusTenant, tab: "unpaid" } : null);
+  const closePreview = () => { setPreviewModal(null); setFocusTid(null); };
   const getList = () => tab === "unpaid" ? unpaid : tab === "upcoming" ? upcoming : expiring;
 
   const send = async (t, tabKey) => {
@@ -313,7 +318,7 @@ function KakaoAlertContent() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) { setError(e => ({ ...e, [key]: data.error || "발송 실패" })); }
-      else { setSent(s => ({ ...s, [key]: true })); setPreviewModal(null); }
+      else { setSent(s => ({ ...s, [key]: true })); setPreviewModal(null); setFocusTid(null); }
     } catch (err) { setError(e => ({ ...e, [key]: err.message })); }
     setSending(s => ({ ...s, [key]: false }));
   };
@@ -538,13 +543,13 @@ function KakaoAlertContent() {
       </div>
 
       <PreviewModal
-        open={!!previewModal}
-        onClose={() => setPreviewModal(null)}
-        tenant={previewModal?.tenant}
-        tab={previewModal?.tab}
-        onSend={() => send(previewModal.tenant, previewModal.tab)}
-        isSent={!!(previewModal && sent[previewModal.tab + "_" + previewModal.tenant?.id])}
-        isSending={!!(previewModal && sending[previewModal.tab + "_" + previewModal.tenant?.id])}
+        open={!!preview}
+        onClose={closePreview}
+        tenant={preview?.tenant}
+        tab={preview?.tab}
+        onSend={() => send(preview.tenant, preview.tab)}
+        isSent={!!(preview && sent[preview.tab + "_" + preview.tenant?.id])}
+        isSending={!!(preview && sending[preview.tab + "_" + preview.tenant?.id])}
       />
     </div>
   );

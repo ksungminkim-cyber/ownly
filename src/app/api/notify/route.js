@@ -11,8 +11,8 @@ import { matchPolicies } from "../../../lib/policies";
 import { internalHeaders } from "../../../lib/ratelimit";
 import { ONBOARDING_STEPS, nextOnboardingStep, onboardingEmail } from "../../../lib/onboardingEmail";
 import { autoAlimtalkTargets, sendTenantAlimtalk, kakaoUsedThisMonth } from "../../../lib/alimtalk";
-import { entitlementsOf, paidPlanOf } from "../../../lib/plan";
-import { LEGACY_SIGNUP_BEFORE } from "../../../lib/constants";
+import { entitlementsOf } from "../../../lib/plan";
+import { LEGACY_SIGNUP_BEFORE, PLANS, PAID_PLAN_ID } from "../../../lib/constants";
 import { LEGACY_NOTICE_STAGES, legacyDaysLeft, nextLegacyStage, legacyNoticeEmail } from "../../../lib/legacyNotice";
 import { dueCycle } from "../../../lib/unpaid";
 import { feeOnly, cycleDue, cyclePaid } from "../../../lib/rent";
@@ -128,7 +128,31 @@ function computeUnpaid(tenants, payments) {
 }
 
 // ── 미납 알림 ─────────────────────────────────────────────────────
-async function sendUnpaidNotice(userId, userEmail, tenants, payments) {
+// 미납 메일 속 알림톡 안내 — 알림톡을 쓸 수 있는 유저에게는 바로 보내는 길을, 무료 유저에게는 플러스로 보내는 길을 한 상자로 보여준다.
+// 무료 유저 링크는 결제 화면 → 결제 후 그 세입자 알림톡 미리보기로 돌아온다 (next 파라미터, src/lib/afterCheckout.js)
+function unpaidAlimtalkBox(unpaidTenants, canAlimtalk) {
+  const target = unpaidTenants.find((t) => t.phone) || unpaidTenants[0];
+  const who = `${target.name}님${unpaidTenants.length > 1 ? ` 외 ${unpaidTenants.length - 1}명` : ""}`;
+  const kakaoPath = `/dashboard/premium/kakao-alert?tid=${encodeURIComponent(target.id)}`;
+  const box = (title, desc, href, label) => `
+    <div style="margin:0 0 16px;padding:14px 16px;background:#fffbe6;border:1px solid #f3e3a0;border-radius:10px;">
+      <p style="font-size:13.5px;color:#1a2744;font-weight:700;margin:0 0 4px;">${title}</p>
+      <p style="font-size:12.5px;color:#5b5b6a;line-height:1.7;margin:0 0 10px;">${desc}</p>
+      <a href="${href}" style="display:inline-block;padding:9px 16px;background:#fee500;color:#1a1a1a;text-decoration:none;border-radius:8px;font-size:12.5px;font-weight:800;">${label}</a>
+    </div>`;
+  if (canAlimtalk) {
+    return box(`${who}에게 카카오 알림톡으로 바로 안내하세요`, "미납 금액·계좌가 담긴 알림톡을 미리보기로 확인하고 한 번에 보낼 수 있습니다.", `https://www.ownly.kr${kakaoPath}&utm_source=email&utm_campaign=unpaid_kakao`, "알림톡 보내기 →");
+  }
+  const price = PLANS[PAID_PLAN_ID].price.toLocaleString();
+  return box(
+    `${who}에게 미납 알림톡을 보내 보세요`,
+    `전화하기 껄끄러운 독촉을 온리가 카카오 알림톡으로 대신 보냅니다. 플러스(월 ${price}원, 언제든 해지)에서 쓸 수 있고, 결제하면 바로 이 세입자 발송 화면으로 이어집니다.`,
+    `https://www.ownly.kr/dashboard/checkout/${PAID_PLAN_ID}?next=${encodeURIComponent(kakaoPath)}&from=unpaid_email&utm_source=email&utm_campaign=unpaid_upsell`,
+    "플러스로 알림톡 보내기 →",
+  );
+}
+
+async function sendUnpaidNotice(userId, userEmail, tenants, payments, { canAlimtalk = false } = {}) {
   // KST 기준 날짜 (Vercel 런타임은 UTC)
   const { month, year, unpaidTenants } = computeUnpaid(tenants, payments);
   if (unpaidTenants.length === 0) return { sent: false, reason: "no_unpaid" };
@@ -156,6 +180,7 @@ async function sendUnpaidNotice(userId, userEmail, tenants, payments) {
       </thead>
       <tbody>${rows}</tbody>
     </table>
+    ${unpaidAlimtalkBox(unpaidTenants, canAlimtalk)}
     <p style="font-size:12px;color:#8a8a9a;line-height:1.7;">
       수금 현황 페이지에서 납부 처리하거나 세입자에게 연락하세요.<br/>
       미납이 지속될 경우 내용증명 발송을 고려해보세요.
@@ -537,7 +562,8 @@ export async function GET(req) {
           if (!emailOptOut) {
             if (recent(u.id, "unpaid", "email", unpaidGapDays(u))) summary.skippedRecent++;
             else {
-              const result = await sendUnpaidNotice(u.id, email, unpaidPool, payments || []);
+              const canAlimtalk = (entitlementsOf(u, planMap.get(u.id)).limits.kakaoMonthly || 0) > 0;
+              const result = await sendUnpaidNotice(u.id, email, unpaidPool, payments || [], { canAlimtalk });
               if (result?.sent) { summary.unpaidSent++; unpaidSentNow = true; await logSent(u.id, "unpaid", "email"); }
             }
           }
@@ -577,7 +603,8 @@ export async function GET(req) {
     const legacyNotice = async (u) => {
       if (legacyDays < 0 || !u.email || !u.email_confirmed_at) return;
       if (!(Date.parse(u.created_at) < legacyBefore)) return;
-      if (paidPlanOf(planMap.get(u.id)) !== "free") return; // 이미 결제 구독 중
+      // 자동 중단: 결제 구독·체험으로 넘어갔거나 혜택이 이미 끝났으면 legacy=false — 지금 혜택을 받고 있는 유저에게만 보낸다
+      if (!entitlementsOf(u, planMap.get(u.id)).legacy) return;
       if (subMap.get(u.id)?.weekly_digest === false) return; // 이메일 수신 거부 — 화면 안내로만 알린다
       try {
         const sentStages = LEGACY_NOTICE_STAGES.map((s) => s.stage).filter((s) => lastSent.has(`${u.id}|legacy_end_${s}|email`));

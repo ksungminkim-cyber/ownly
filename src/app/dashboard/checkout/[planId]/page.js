@@ -7,6 +7,7 @@ import { useApp } from "../../../../context/AppContext";
 import { supabase } from "../../../../lib/supabase";
 import { toast } from "../../../../components/shared";
 import { track } from "../../../../lib/track";
+import { rememberAfterCheckout } from "../../../../lib/afterCheckout";
 
 // 정기결제 체크아웃 — 카카오페이 정기결제 (2026-05-27 PG 심사 통과 · CID CT75680604)
 // 흐름: /api/billing/kakao/ready → next_redirect → 카카오 인증 → success → approve → sid 발급
@@ -76,7 +77,8 @@ export default function CheckoutPage() {
     if (!customerPhone.trim()) { toast("연락처를 입력해주세요", "error"); return; }
     if (!user?.id) { toast("로그인이 필요합니다", "error"); return; }
 
-    track("pay_click", { plan: planId, cycle: billingCycle });
+    track("pay_click", { plan: planId, cycle: billingCycle, from: new URLSearchParams(window.location.search).get("from") || null });
+    rememberAfterCheckout(window.location.search); // 결제 완료 화면에서 하던 일(예: 미납 알림톡)로 바로 돌려보낸다
     setSubmitting(true);
     try {
       // Supabase access token 으로 본인 인증 (API 라우트가 검증)

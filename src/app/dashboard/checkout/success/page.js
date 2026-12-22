@@ -6,6 +6,7 @@ import { PLANS } from "../../../../lib/constants";
 import { supabase } from "../../../../lib/supabase";
 import { useApp } from "../../../../context/AppContext";
 import AutoAlimtalkNudge from "../../../../components/AutoAlimtalkNudge";
+import { readAfterCheckout, clearAfterCheckout } from "../../../../lib/afterCheckout";
 
 // 카카오페이 정기결제 success 콜백 페이지
 // 카카오 인증 완료 후 redirect: ?plan=plus&cycle=monthly&order=ownly_..._...&pg_token=xxxxx
@@ -25,6 +26,7 @@ export default function CheckoutSuccessPage() {
   const [status, setStatus] = useState(hasKakaoCallback ? "processing" : "info");
   const [errMsg, setErrMsg] = useState("");
   const [result, setResult] = useState(null);
+  const [after] = useState(() => (typeof window === "undefined" ? null : readAfterCheckout())); // 결제 전 하던 일 (예: 미납 알림톡)
 
   const plan = PLANS[planId];
 
@@ -96,9 +98,12 @@ export default function CheckoutSuccessPage() {
               </p>
             </div>
           )}
-          <AutoAlimtalkNudge variant="card" from="checkout" />
+          {!after && <AutoAlimtalkNudge variant="card" from="checkout" />}
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-            <Link href="/dashboard" className="btn btn-fill">대시보드로</Link>
+            {after && (
+              <button onClick={() => { clearAfterCheckout(); router.push(after.next); }} className="btn btn-accent">{after.label} →</button>
+            )}
+            <Link href="/dashboard" className={after ? "btn btn-ghost" : "btn btn-fill"}>대시보드로</Link>
             <Link href="/dashboard/billing" className="btn btn-ghost">결제 내역</Link>
           </div>
         </>
