@@ -7,6 +7,7 @@ import { Modal, toast } from "./shared";
 import { C, COLORS } from "../lib/constants";
 import { useApp } from "../context/AppContext";
 import { isSampleTenant } from "../lib/sampleData";
+import { track } from "../lib/track";
 
 // /exceljs.min.js (이미 public에 존재) 로딩
 async function loadExcelJS() {
@@ -142,6 +143,8 @@ export default function BulkUploadModal({ open, onClose, building = null }) {
     }).filter(Boolean);
     setRows(parsed);
     setErrors(errs);
+    // 엑셀 등록이 어디서 멈추는지: 양식 받기(bulk_template) → 파일 읽기(bulk_file) → 저장(bulk_saved). over = 무료 한도를 넘는 행 수
+    track("bulk_file", { rows: parsed.length, errors: errs.length, over: Math.max(0, parsed.length - remaining) });
   };
 
   const handleUpload = async () => {
@@ -190,6 +193,7 @@ export default function BulkUploadModal({ open, onClose, building = null }) {
       if (success > 0) setRows([]);
     } else {
       toast(skipMsg ? `${success}건 등록 완료 · ${skipMsg}` : `🎉 ${success}건 일괄 등록 완료!`, skipMsg ? "warning" : undefined);
+      track("bulk_saved", { saved: success, skipped });
       setRows([]);
       setErrors([]);
       onClose();
@@ -197,6 +201,7 @@ export default function BulkUploadModal({ open, onClose, building = null }) {
   };
 
   const downloadTemplate = async () => {
+    track("bulk_template");
     const ExcelJS = await loadExcelJS();
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet(building ? "호실 일괄 등록" : "물건 일괄 등록");

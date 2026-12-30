@@ -4,6 +4,7 @@
 import { useState, useRef } from "react";
 import { Modal } from "./shared";
 import { supabase } from "../lib/supabase";
+import { track } from "../lib/track";
 
 const MAX_SIDE = 1600; // 긴 변 기준 축소 — 계약서 글자 판독엔 충분. 이미지 토큰을 줄여 Groq 분당 한도(ITPM) 여유 확보
 
@@ -93,7 +94,9 @@ export default function ContractScan({ open, onOpenChange, onConfirm, hideTrigge
       setForm(toForm(data.fields || {}));
       setMeta({ confidence: data.fields?.confidence, notes: data.fields?.notes, provider: data.provider });
       setPhase("review");
+      track("scan_result", { ok: true });
     } catch (e) {
+      track("scan_result", { ok: false, error: String(e?.message || "").slice(0, 60) }); // 계약서 사진 등록이 실패로 끝난 이유
       setError(e?.message || "분석에 실패했어요. 잠시 후 다시 시도해주세요.");
       setPhase("pick");
     }

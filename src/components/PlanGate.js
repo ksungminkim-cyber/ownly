@@ -1,6 +1,8 @@
 "use client";
 import { useApp } from "../context/AppContext";
+import { useEffect } from "react";
 import { C, PLANS, PAID_PLAN_ID } from "../lib/constants";
+import { track } from "../lib/track";
 
 const FEATURE_LABELS = {
   reports:       "수익 리포트",
@@ -15,6 +17,8 @@ const FEATURE_LABELS = {
 // 앱 경로: src/components/PlanGate.js
 export default function PlanGate({ feature, children }) {
   const { canUse, userPlan, planLoading } = useApp();
+  const locked = !planLoading && !canUse(feature);
+  useEffect(() => { if (locked) track("paywall_view", { from: feature }); }, [locked, feature]); // 잠금 화면을 실제로 본 횟수 — 결제 화면 진입(checkout_view)과 비교
 
   if (planLoading) return null;
   if (canUse(feature)) return children;

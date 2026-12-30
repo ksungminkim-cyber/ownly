@@ -100,7 +100,7 @@ const EVENT_LABEL = {
   login: "로그인", dashboard_view: "대시보드 방문", onboard_view: "첫 화면 노출", onboard_dwell: "첫 화면 체류", onboard_addr_focus: "주소 칸 클릭",
   onboard_addr_check: "주소 확인", onboard_check_result: "주소 확인 결과", onboard_option: "다른 시작 방법 선택", onboard_prefill: "계약서 내용 이어받음",
   property_added: "물건 등록", sample_seeded: "샘플 체험 시작", sample_removed: "샘플 삭제", checkout_view: "결제 페이지 진입", pay_click: "결제 버튼 클릭",
-  upsell_click: "플러스 안내 클릭", signup_source: "유입 경로 기록", tool_view: "무료 도구 조회", tool_action: "무료 도구 사용", tool_cta_click: "도구에서 가입 클릭",
+  upsell_click: "플러스 안내 클릭", paywall_view: "유료 안내 화면 봄", bulk_template: "엑셀 양식 받음", bulk_file: "엑셀 파일 올림", bulk_saved: "엑셀 등록 완료", scan_result: "계약서 사진 분석", signup_source: "유입 경로 기록", tool_view: "무료 도구 조회", tool_action: "무료 도구 사용", tool_cta_click: "도구에서 가입 클릭",
   certified_issued: "내용증명 발급", portal_link_copied: "세입자 포털 링크 복사", sms_parse_used: "입금 문자 파싱", checklist_done: "시작 체크리스트 완료",
   pwa_guide_open: "홈 화면 추가 안내", pwa_install_prompt: "설치 프롬프트", pwa_installed: "앱 설치", auto_alimtalk_on: "자동 알림톡 켬", email_return: "메일에서 복귀", client_error: "화면 오류",
 };

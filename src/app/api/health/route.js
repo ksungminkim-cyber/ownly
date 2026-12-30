@@ -57,7 +57,7 @@ export async function GET(req) {
   const d = new Date(); d.setMonth(d.getMonth() - 1);
   const lastYm = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`;
 
-  const [llm, molit, db] = await Promise.all([
+  const [llm, molit, db, login] = await Promise.all([
     timed(async () => {
       if (!llmConfigured()) throw new Error("AI API 키 미설정 (GROQ_API_KEY / ANTHROPIC_API_KEY)");
       const r = await callLLM({ system: "Reply with exactly one short Korean sentence.", user: "온리 헬스체크입니다. 정상이라고 한 문장으로 답하세요.", maxTokens: 60, effort: "low", temperature: 0 });
@@ -91,9 +91,28 @@ export async function GET(req) {
       if (error) throw new Error(error.message);
       return "ok";
     }),
+    timed(async () => {
+      // 소셜 로그인 완료 화면(/auth/callback)은 세션이 생기면 닉네임을 넣는다 → 닉네임 없는 소셜 가입자 = 계정만 생기고 로그인은 못 한 사람.
+      // 네이버 로그인이 8개월 동안 한 명도 로그인시키지 못한 것을 아무도 몰랐다 (2026-12-30). 같은 제공자에서 7일 안에 2명 이상이고
+      // 그중 1명이 최근 하루 안이면 실패로 알린다 (한 명이 창을 닫은 정도로는 알리지 않는다)
+      const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+      const { data, error } = await sb.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      if (error) throw new Error(error.message);
+      const now = Date.now(), age = (u) => now - Date.parse(u.created_at);
+      const stuck = {};
+      for (const u of data?.users || []) {
+        const provider = u.user_metadata?.provider === "naver" ? "naver" : u.app_metadata?.provider;
+        if (!provider || provider === "email" || u.user_metadata?.nickname) continue;
+        if (age(u) < 3600000 || age(u) > 7 * 86400000) continue; // 방금 가입한 사람은 아직 진행 중일 수 있다
+        (stuck[provider] ||= []).push(age(u));
+      }
+      const bad = Object.entries(stuck).filter(([, a]) => a.length >= 2 && a.some((x) => x < 86400000));
+      if (bad.length) throw new Error(bad.map(([p, a]) => `${p} 로그인: 최근 7일 가입자 ${a.length}명이 로그인을 끝내지 못함`).join(" / ") + " — 해당 로그인 버튼으로 직접 로그인해 확인 필요");
+      return Object.keys(stuck).length ? `주의 ${Object.entries(stuck).map(([p, a]) => `${p} ${a.length}명`).join(", ")}` : "ok";
+    }),
   ]);
 
-  const checks = { llm, molit, db };
+  const checks = { llm, molit, db, login };
   const failed = Object.entries(checks).filter(([, c]) => !c.ok);
 
   // MOLIT soft 실패(정상 코드 + 0건)만 실패한 경우는 메일 없이 기록만 — 직전 실행은 참고용으로 함께 저장

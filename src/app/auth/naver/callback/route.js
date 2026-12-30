@@ -120,10 +120,12 @@ export async function GET(req) {
     }
 
     // 4. 매직링크 발급
+    // redirect_to 는 본문 최상위에 넣어야 한다. 예전엔 options 안에 넣어 Supabase 가 무시했고, 로그인 직후 사이트 첫 화면(Site URL)으로
+    // 보내져 세션이 만들어지지 않았다 — 네이버 가입자 12명 전원이 계정만 생기고 한 번도 로그인되지 못했다 (2026-12-30 확인)
     const linkRes = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
       method: "POST",
       headers: { Authorization: `Bearer ${supabaseSecret}`, apikey: supabaseSecret, "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "magiclink", email: verifyEmail, options: { redirect_to: `${origin}/auth/callback` } }),
+      body: JSON.stringify({ type: "magiclink", email: verifyEmail, redirect_to: `${origin}/auth/callback` }),
     });
     const linkData = await linkRes.json();
     const actionLink = linkData.action_link || linkData.properties?.action_link;
