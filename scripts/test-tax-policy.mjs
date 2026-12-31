@@ -7,13 +7,33 @@ import { renewalCapText } from "../src/lib/rent.js";
 let n = 0;
 const ok = (name, a, b) => { assert.deepStrictEqual(a, b, name); n++; };
 // 종부세: (합계 − 공제) × 60% (단위 만원)
-ok("2주택 20억", calcHousingComprehensiveTax({ publicPriceSum: 200000 }).tax, 420);
-ok("1주택 15억", calcHousingComprehensiveTax({ publicPriceSum: 150000, is1Home: true }).tax, 90);
-ok("1주택 12억 이하 0", calcHousingComprehensiveTax({ publicPriceSum: 120000, is1Home: true }).tax, 0);
+ok("2주택 20억", calcHousingComprehensiveTax({ publicPriceSum: 200000, year: "2026" }).tax, 420);
+ok("1주택 15억", calcHousingComprehensiveTax({ publicPriceSum: 150000, is1Home: true, year: "2026" }).tax, 90);
+ok("1주택 12억 이하 0", calcHousingComprehensiveTax({ publicPriceSum: 120000, is1Home: true, year: "2026" }).tax, 0);
 ok("토지 100억", calcLandComprehensiveTax(1000000).tax, 1000);
 ok("토지 380억 누진", calcLandComprehensiveTax(3800000).tax, 10000 + 6000);
-ok("1주택 공동명의 18억 = 각 9억 공제", calcTotalHoldingTax({ housingPriceSum: 180000, is1Home: true, isJointOwnership: true }).comprehensiveTax.housing, 0);
+ok("1주택 공동명의 18억 = 각 9억 공제", calcTotalHoldingTax({ housingPriceSum: 180000, is1Home: true, isJointOwnership: true, year: "2026" }).comprehensiveTax.housing, 0);
 ok("1주택 재산세 5억 44%", calcHousingPropertyTax(50000, true), Math.round(19.5 + 7000 * 0.0025));
+// 2027년 과세분 — 법률 제22153호 (§7 문턱, §8 공제, §9 세율, 공정시장가액비율 70%)
+const h27 = (o) => calcHousingComprehensiveTax({ year: "2027", ...o });
+ok("27 1주택 거주 15억: (15−14)×70%×0.5%", h27({ publicPriceSum: 150000, is1Home: true, residencePrice: 150000 }).tax, 35);
+ok("27 1주택 비거주 14억: 문턱 이하 0", h27({ publicPriceSum: 140000, is1Home: true }).tax, 0);
+ok("27 1주택 비거주 15억: 12억만 공제", h27({ publicPriceSum: 150000, is1Home: true }).tax, 105);
+ok("27 2주택 20억 비거주: 공제 4억", h27({ publicPriceSum: 200000 }).tax, 1036);
+ok("27 2주택 20억 중 10억 거주: 공제 6.5억", h27({ publicPriceSum: 200000, residencePrice: 100000 }).exemption, 65000);
+ok("27 2주택 20억 중 10억 거주: 세액", h27({ publicPriceSum: 200000, residencePrice: 100000 }).tax, Math.round(360 + 34500 * 0.013));
+ok("27 다주택 합계 9억: 문턱 이하 0", h27({ publicPriceSum: 90000 }).tax, 0);
+ok("27 2주택 30억 비거주: 12억 초과 1.5%", h27({ publicPriceSum: 300000 }).tax, 2070);
+ok("27 3주택 30억 비거주: 12억 초과 2.0%", h27({ publicPriceSum: 300000, is3Plus: true }).tax, 2380);
+ok("27 2주택 94억 초과 누적세액", h27({ publicPriceSum: 40000 + 1000000 / 0.7 }).tax, 19970 + Math.round(60000 * 0.035));
+const t27 = (o) => calcTotalHoldingTax({ year: "2027", ...o });
+ok("27 공동명의 1주택 거주 18억: 각 9억 문턱 이하", t27({ housingPriceSum: 180000, is1Home: true, isJointOwnership: true, residencePrice: 180000 }).comprehensiveTax.housing, 0);
+ok("27 공동명의 1주택 비거주 20억: 각 6억 공제", t27({ housingPriceSum: 200000, is1Home: true, isJointOwnership: true }).comprehensiveTax.housing, 280);
+ok("27 공동명의 1주택 거주 30억: 각 9억 공제", t27({ housingPriceSum: 300000, is1Home: true, isJointOwnership: true, residencePrice: 300000 }).comprehensiveTax.housing, 468);
+ok("27 공동명의 2주택 20억 중 10억 거주: 각 6.5억 공제", t27({ housingPriceSum: 200000, isJointOwnership: true, residencePrice: 100000 }).comprehensiveTax.housingDetail.exemption, 130000);
+ok("기본 연도는 2027", calcTotalHoldingTax({ housingPriceSum: 200000 }).meta.basisYear, "2027");
+ok("재산세 주택별 계산: 5억 2채", t27({ housingPriceSum: 100000, housingPrices: [50000, 50000] }).propertyTax.housing, 114);
+ok("재산세 합계 계산(주택별 값 없음): 10억", t27({ housingPriceSum: 100000 }).propertyTax.housing, 177);
 
 const ids = (ts) => matchPolicies(ts).map(m => m.item.id);
 const shop = { pType: "상가", sub: "상가", addr: "서울 강남구 언주로114길 9", rent: 300, dep: 3000, maintenance: 20, end_date: "2025-01-01" };

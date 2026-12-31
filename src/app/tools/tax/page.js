@@ -48,6 +48,9 @@ export default function HoldingTaxToolPage() {
   const [is1Home, setIs1Home] = useState(true);
   const [is3Plus, setIs3Plus] = useState(false);
   const [joint, setJoint] = useState(false);
+  // 2027년 과세분부터 종부세 공제가 거주 여부에 따라 달라진다 (법률 제22153호)
+  const [lives, setLives] = useState(true);
+  const [residenceEok, setResidenceEok] = useState("");
 
   // 가입 후 돌아왔을 때 입력 복원 — next 쿼리(?h=9.5&one=1&three=0&joint=0)
   useEffect(() => {
@@ -59,20 +62,27 @@ export default function HoldingTaxToolPage() {
       setIs1Home(q.get("one") === "1");
       setIs3Plus(q.get("three") === "1");
       setJoint(q.get("joint") === "1");
+      setLives(q.get("live") !== "0");
+      if (/^[0-9.]+$/.test(q.get("r") || "")) setResidenceEok(q.get("r"));
     });
   }, []);
-  const nextPath = `/tools/tax?h=${encodeURIComponent(housingEok)}&one=${is1Home ? 1 : 0}&three=${is3Plus ? 1 : 0}&joint=${joint ? 1 : 0}`;
+  const nextPath = `/tools/tax?h=${encodeURIComponent(housingEok)}&one=${is1Home ? 1 : 0}&three=${is3Plus ? 1 : 0}&joint=${joint ? 1 : 0}&live=${lives ? 1 : 0}&r=${encodeURIComponent(residenceEok)}`;
 
   const result = useMemo(() => {
     const sum = Number(housingEok || 0) * 10000; // 억 → 만원
     if (!sum) return null;
+    const one = is1Home && !is3Plus;
+    // 거주 주택 공시가 — 1주택이면 그 집 전체, 여러 채면 입력한 금액(합계를 넘지 않게)
+    const residencePrice = !lives ? 0 : one ? sum : Math.min(sum, Number(residenceEok || 0) * 10000);
     return calcTotalHoldingTax({
       housingPriceSum: sum,
-      is1Home: is1Home && !is3Plus,
+      is1Home: one,
       is3Plus,
       isJointOwnership: joint,
+      residencePrice,
     });
-  }, [housingEok, is1Home, is3Plus, joint]);
+  }, [housingEok, is1Home, is3Plus, joint, lives, residenceEok]);
+  const oneHome = is1Home && !is3Plus;
 
   return (
     <div style={{ minHeight: "100vh", background: "#f5f4f0", fontFamily: "'Pretendard','DM Sans',sans-serif", display: "flex", flexDirection: "column" }}>
@@ -93,7 +103,7 @@ export default function HoldingTaxToolPage() {
             1주택 · 다주택 · 부부공동명의 조건을 바꿔가며 비교해보세요.
           </p>
           <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-            <span className="chip">{HOLDING_TAX_BASIS_YEAR} 세법 기준</span>
+            <span className="chip">{HOLDING_TAX_BASIS_YEAR}년 과세분 기준 (개정 종부세 반영)</span>
             <span className="chip">예상 세액 로그인 불필요</span>
           </div>
         </div>
@@ -101,9 +111,13 @@ export default function HoldingTaxToolPage() {
         {/* 입력 */}
         <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 18, padding: "22px 20px", display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
           <Field label="보유 주택 공시가격 합계 (억원)" hint="공시가격은 통상 시세의 60~70% — 부동산공시가격알리미에서 확인" inputMode="decimal" placeholder="예: 9.5" value={housingEok} onChange={(e) => setHousingEok(e.target.value)} />
-          <Toggle label="1세대 1주택" sub="기본공제 12억원 적용 (그 외 9억원)" value={is1Home && !is3Plus} onChange={(v) => { setIs1Home(v); if (v) setIs3Plus(false); }} />
-          <Toggle label="3주택 이상 (조정대상지역 포함)" sub="종부세 중과세율 적용" value={is3Plus} onChange={(v) => { setIs3Plus(v); if (v) setIs1Home(false); }} />
-          <Toggle label="부부 공동명의 (1/2씩)" sub="종부세는 인별 과세 — 각자 9억 공제 후 합산" value={joint} onChange={setJoint} />
+          <Toggle label="1세대 1주택" sub="공시가 14억원 이하는 종부세 없음 · 공제는 살고 있으면 14억, 세를 줬으면 12억" value={oneHome} onChange={(v) => { setIs1Home(v); if (v) setIs3Plus(false); }} />
+          <Toggle label="3주택 이상" sub="과세표준 12억 초과분 2~5% (2주택 이하는 1.5~3.5%)" value={is3Plus} onChange={(v) => { setIs3Plus(v); if (v) setIs1Home(false); }} />
+          <Toggle label="부부 공동명의 (1/2씩)" sub="종부세는 인별 과세 — 1주택이면 살고 있을 때 각 9억, 아니면 각 6억 공제" value={joint} onChange={setJoint} />
+          <Toggle label={oneHome ? "그 집에 직접 거주" : "보유 주택 중 한 곳에 직접 거주"} sub={oneHome ? "거주 여부에 따라 공제가 달라집니다" : "다주택 공제 = 4억 + 5억 × 거주 주택 비중"} value={lives} onChange={setLives} />
+          {!oneHome && lives && (
+            <Field label="그중 내가 사는 집 공시가격 (억원)" hint="비워 두면 거주 주택이 없는 것으로 계산 (공제 4억)" inputMode="decimal" placeholder="예: 6" value={residenceEok} onChange={(e) => setResidenceEok(e.target.value)} />
+          )}
         </div>
 
         {/* 결과 */}
@@ -134,7 +148,7 @@ export default function HoldingTaxToolPage() {
                 <span className="num" style={{ fontSize: 12, color: "#a0a0b0" }}>{fmt(result.comprehensiveTax.housingDetail.exemption)}</span>
               </div>
               </SignupGate>
-              <p style={{ fontSize: 11, color: "#a0a0b0", lineHeight: 1.7, margin: "10px 0 0" }}>{HOLDING_TAX_DISCLAIMER}</p>
+              <p style={{ fontSize: 11, color: "#a0a0b0", lineHeight: 1.7, margin: "10px 0 0" }}>{HOLDING_TAX_DISCLAIMER}{!oneHome && " 주택이 여러 채면 재산세는 주택별로 매겨져, 합계로 계산한 이 값보다 적게 나올 수 있습니다."}</p>
             </div>
           </div>
         )}
@@ -142,10 +156,9 @@ export default function HoldingTaxToolPage() {
         {/* 8·3 개편 안내 */}
         <Link href="/policy" style={{ textDecoration: "none" }}>
           <div style={{ background: "rgba(201,146,10,0.06)", border: "1.5px solid rgba(201,146,10,0.25)", borderRadius: 14, padding: "14px 18px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}>
-            <span style={{ fontSize: 22 }}>🏛️</span>
             <div style={{ flex: 1 }}>
-              <p style={{ fontSize: 13, fontWeight: 800, color: NAVY, margin: 0 }}>2027년부터 종부세 공제가 바뀝니다 (12월 2일 국회 통과)</p>
-              <p style={{ fontSize: 11.5, color: "#8a7a4a", margin: "3px 0 0", lineHeight: 1.6 }}>실거주 1주택 14억 · 비거주 1주택 12억 유지 · 다주택은 거주 비율에 따라 — 임대인 영향 정리 보기</p>
+              <p style={{ fontSize: 13, fontWeight: 800, color: NAVY, margin: 0 }}>이 계산은 2027년부터 바뀌는 종부세를 반영했습니다 (2026년 12월 22일 공포)</p>
+              <p style={{ fontSize: 11.5, color: "#8a7a4a", margin: "3px 0 0", lineHeight: 1.6 }}>실거주 1주택 14억 · 비거주 1주택 12억 · 다주택은 4억 + 거주 비중 · 과표 6억 초과 세율 인상 — 임대인 영향 정리 보기</p>
             </div>
             <span style={{ fontSize: 13, color: "#c9920a", fontWeight: 800 }}>→</span>
           </div>
@@ -170,7 +183,7 @@ export default function HoldingTaxToolPage() {
             { q: "보유세는 언제 내나요?", a: "재산세는 매년 7월(1/2)과 9월(1/2)에 나뉘어 고지되고, 종합부동산세는 매년 12월에 고지됩니다. 과세 기준일은 6월 1일 — 이 날짜에 보유한 사람이 그 해 보유세를 부담합니다." },
             { q: "공시가격은 어디서 확인하나요?", a: "국토교통부 '부동산공시가격알리미(realtyprice.kr)'에서 주소로 조회할 수 있습니다. 공시가격은 통상 시세의 60~70% 수준입니다." },
             { q: "부부 공동명의가 유리한가요?", a: "종부세는 인별 과세라 공동명의 시 각자 공제를 받아 유리한 경우가 많지만, 1세대 1주택 고령·장기보유 세액공제는 단독명의에만 적용되는 등 상황에 따라 다릅니다. 이 계산기에서 조건을 바꿔 비교해보시고, 최종 결정은 세무사와 상담하세요." },
-            { q: "이 계산이 실제 고지서와 다를 수 있나요?", a: `네. 본 계산기는 ${HOLDING_TAX_BASIS_YEAR} 세법 기준의 단순 추정으로, 세부담 상한·고령자/장기보유 세액공제·지역자원시설세 등은 반영되지 않습니다. 실제 세액은 위택스·홈택스 고지서를 기준으로 확인하세요.` },
+            { q: "이 계산이 실제 고지서와 다를 수 있나요?", a: `네. 본 계산기는 ${HOLDING_TAX_BASIS_YEAR}년 과세분 기준의 단순 추정으로, 세부담 상한·고령자/장기보유 세액공제·지역자원시설세 등은 반영되지 않습니다. 실제 세액은 위택스·홈택스 고지서를 기준으로 확인하세요.` },
           ].map((f) => (
             <details key={f.q} style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 12, padding: "14px 18px" }}>
               <summary style={{ fontSize: 13.5, fontWeight: 800, color: NAVY, cursor: "pointer" }}>{f.q}</summary>
