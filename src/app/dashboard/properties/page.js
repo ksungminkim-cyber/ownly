@@ -1,4 +1,4 @@
-"use client"; import { todayKST } from "../../../lib/kstDate"; import { isSampleTenant } from "../../../lib/sampleData"; /* 샘플 물건은 무료 한도에서 제외 */ import { rentMissing } from "../../../lib/unpaid"; import { track } from "../../../lib/track"; import { rentDue, isVatSeparate, fmtManwon, endLabel, endDays } from "../../../lib/rent"; import { useState, useMemo, useEffect } from "react"; import { useRouter } from "next/navigation"; import { Badge, SectionLabel, SearchBox, EmptyState, ConfirmDialog, Modal, AuthInput, SortButton, toast, InlineLoader } from "../../../components/shared"; import { C, STATUS_MAP, COLORS, daysLeft, groupByBuilding } from "../../../lib/constants"; import { useApp } from "../../../context/AppContext"; import AddressInput from "../../../components/AddressInput"; import PlanLimitBanner from "../../../components/PlanLimitBanner"; import BulkUploadModal from "../../../components/BulkUploadModal"; import ContractScan from "../../../components/ContractScan"; function calcRentPerPyeong(rent, area_pyeong) { if (!rent || !area_pyeong || area_pyeong <= 0) return null; return Math.round((Number(rent) / Number(area_pyeong)) * 10) / 10; } function formatPayDay(pay_day) { if (!pay_day) return ""; if (Number(pay_day) === 99) return "말일"; return `매월 ${pay_day}일`; }
+"use client"; import { todayKST } from "../../../lib/kstDate"; import { isSampleTenant } from "../../../lib/sampleData"; /* 샘플 물건은 무료 한도에서 제외 */ import { rentMissing } from "../../../lib/unpaid"; import { track } from "../../../lib/track"; import { rentDue, isVatSeparate, fmtManwon, endLabel, endDays } from "../../../lib/rent"; import { useState, useMemo, useEffect } from "react"; import { useRouter } from "next/navigation"; import { Badge, SectionLabel, SearchBox, EmptyState, ConfirmDialog, Modal, AuthInput, SortButton, toast, InlineLoader } from "../../../components/shared"; import { C, STATUS_MAP, COLORS, daysLeft, groupByBuilding, PREFILL_PROPERTY_KEY } from "../../../lib/constants"; import { useApp } from "../../../context/AppContext"; import AddressInput from "../../../components/AddressInput"; import PlanLimitBanner from "../../../components/PlanLimitBanner"; import BulkUploadModal from "../../../components/BulkUploadModal"; import ContractScan from "../../../components/ContractScan"; function calcRentPerPyeong(rent, area_pyeong) { if (!rent || !area_pyeong || area_pyeong <= 0) return null; return Math.round((Number(rent) / Number(area_pyeong)) * 10) / 10; } function formatPayDay(pay_day) { if (!pay_day) return ""; if (Number(pay_day) === 99) return "말일"; return `매월 ${pay_day}일`; }
 
 // biz 필드: 상가의 경우 JSON {industry,premium,rentFree,vatIncluded,vatSeparate} 저장, 과거 데이터는 plain text 업종명으로 호환
 function parseCommercialMeta(biz) {
@@ -252,6 +252,16 @@ export default function PropertiesPage() { const router = useRouter(); const { t
       u.searchParams.delete("newUnit"); u.searchParams.delete("buildingId"); u.searchParams.delete("addr");
       window.history.replaceState({}, "", u.toString());
     }
+    // 공실 관리 "임대 완료" → 그 공실의 주소·월세·보증금으로 등록 창을 채워서 연다 (세입자 이름·계약일만 넣으면 끝)
+    try {
+      const pre = JSON.parse(localStorage.getItem(PREFILL_PROPERTY_KEY) || "null");
+      if (pre?.from === "vacancy") {
+        localStorage.removeItem(PREFILL_PROPERTY_KEY);
+        setEditTarget(null);
+        setForm(f => ({ ...f, pType: pre.pType || f.pType, sub: pre.sub || f.sub, addr: pre.addr || "", rent: pre.rent ? String(pre.rent) : "", dep: pre.deposit ? String(pre.deposit) : "", maintenance: pre.maintenance ? String(pre.maintenance) : "" }));
+        setShowModal(true);
+      }
+    } catch {}
   }, []); const [showContractModal, setShowContractModal] = useState(false); const [contractForm, setContractForm] = useState({ tenant_id: "", start_date: "", end_date: "", rent: "", deposit: "", special_terms: "" }); const [contractEdit, setContractEdit] = useState(null); const resetForm = () => setForm({ pType: "주거", sub: "아파트", addr: "", rent: "", dep: "", name: "", phone: "", start: "", end: "", maintenance: "", pay_day: "5", area_pyeong: "", purchase_price: "", isVacant: false, vacantSince: todayKST(), industry: "", premium: "", rentFree: "", vatSeparate: false, vatIncluded: false });
   // 계약서 사진 AI 추출값 → 상세 등록 모달을 채워서 연다 (저장은 사용자가 모달에서 직접)
   const applyScan = (s) => {

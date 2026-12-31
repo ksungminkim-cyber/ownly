@@ -37,6 +37,7 @@ function ProfitAnalysisContent() {
     annualRent: "",     // 연간 임대 수입 (만원, 자동 계산 가능)
     annualCost: "",     // 연간 비용 (수리비 등, 만원)
     expectedRentYears: "5", // 향후 임대 예정 기간
+    reinvestRate: "3",  // 매각 대금을 굴릴 때의 연 수익률 가정 (%)
   });
 
   // 선택된 세입자로 자동 채우기
@@ -45,7 +46,7 @@ function ProfitAnalysisContent() {
     setForm(f => ({
       ...f,
       annualRent: String(Math.round((t.rent || 0) * 12)),
-      buyPrice: f.buyPrice || (t.purchase_price ? String(t.purchase_price) : ""), // 물건에 입력해 둔 매입가(만원). 보증금으로는 취득가를 추정할 수 없음
+      buyPrice: t.purchase_price ? String(t.purchase_price) : f.buyPrice, // 물건에 입력해 둔 매입가(만원). 보증금으로는 취득가를 추정할 수 없음
     }));
   };
 
@@ -57,13 +58,14 @@ function ProfitAnalysisContent() {
     const rentYears = Number(form.expectedRentYears) || 5;
     const annualRent = Number(form.annualRent) || 0;
     const annualCost = Number(form.annualCost) || 0;
+    const reinvest = Math.max(0, Number(form.reinvestRate) || 0) / 100;
     if (!buy || !cur) return null;
 
     // ── 양도세 계산 (간이) ──
     // 기본세율(누진공제 방식) + 기본공제 250만원 + 지방소득세 10%. 장기보유특별공제·단기 중과·12억 초과 고가주택은 반영하지 않는다.
     // (예전엔 한계세율을 차익 전체에 곱하고 구간도 한 칸씩 밀려 있어 세액이 크게 과대 계산됐다)
     const taxOn = (g) => {
-      if (g <= 0 || (form.isMain && years >= 2)) return 0; // 1세대1주택 2년 보유 비과세 (간이)
+      if (g <= 0 || (form.isMain && (form.holdingYears === "" || years >= 2))) return 0; // 1세대1주택 2년 보유 비과세 (간이)
       const base = Math.max(0, g - 250);
       const [rate, ded] = base <= 1400 ? [0.06, 0] : base <= 5000 ? [0.15, 126] : base <= 8800 ? [0.24, 576] : base <= 15000 ? [0.35, 1544]
         : base <= 30000 ? [0.38, 1994] : base <= 50000 ? [0.40, 2594] : base <= 100000 ? [0.42, 3594] : [0.45, 6594];
@@ -82,21 +84,23 @@ function ProfitAnalysisContent() {
     const futureValue = cur * Math.pow(1.03, rentYears); // 3% 상승 가정
     const futureProceeds = futureValue - loan - taxOn(futureValue - buy); // 그때 매각 시 실수령액 (대출 잔액은 그대로라고 가정)
     const holdTotalGain = rentTotalNet + futureProceeds; // 임대 수익 + 그때 매각 실수령액
+    const saleFuture = Math.round(netSaleProceeds * Math.pow(1 + reinvest, rentYears)); // 지금 팔고 대금을 같은 기간 굴렸을 때
 
     // ── 수익률 비교 ──
     const saleROI = buy > 0 ? ((netSaleGain / buy) * 100).toFixed(1) : 0;
     const rentROI = buy > 0 && rentYears > 0 ? ((annualNet / buy) * 100).toFixed(2) : 0;
 
-    return { gain, transferTax, taxRate, netSaleGain, netSaleProceeds, annualNet, rentTotalNet, holdTotalGain, saleROI, rentROI, cur, buy, loan };
+    return { gain, transferTax, taxRate, netSaleGain, netSaleProceeds, saleFuture, rentYears, reinvestPct: Math.round(reinvest * 1000) / 10, annualNet, rentTotalNet, holdTotalGain, saleROI, rentROI, cur, buy, loan };
   }, [form]);
 
   const recommendation = useMemo(() => {
     if (!calc) return null;
-    const saleScore = calc.netSaleProceeds;
+    const saleScore = calc.saleFuture;
+    const basis = `${calc.rentYears}년 뒤 기준 — 매각: 실수령액을 연 ${calc.reinvestPct}%로 운용 ${calc.saleFuture.toLocaleString()}만원 / 보유: 임대 순수익 + 그때 매각 실수령액 ${Math.round(calc.holdTotalGain).toLocaleString()}만원 (연 3% 상승 가정).`;
     const holdScore = calc.holdTotalGain;
-    if (holdScore > saleScore * 1.2) return { action: "보유 쪽이 유리", reason: "임대 수익과 그때 매각 실수령액의 합이 지금 매각 실수령액보다 20% 이상 큽니다 (연 3% 상승 가정).", color: "#0fa573", icon: "🏠" };
-    if (saleScore > holdScore * 1.2) return { action: "매각 쪽이 유리", reason: "지금 매각 실수령액이 계속 임대했을 때의 합계보다 20% 이상 큽니다.", color: "#3b5bdb", icon: "💰" };
-    return { action: "상황에 따라 판단", reason: "매각과 보유의 기대 수익이 비슷합니다. 유동성 필요 여부와 세금 상황을 고려하세요.", color: "#e8960a", icon: "⚖️" };
+    if (holdScore > saleScore * 1.2) return { action: "보유 쪽이 유리", reason: basis, color: "#0fa573", icon: "" };
+    if (saleScore > holdScore * 1.2) return { action: "매각 쪽이 유리", reason: basis, color: "#3b5bdb", icon: "" };
+    return { action: "차이가 크지 않음", reason: basis + " 두 쪽의 차이가 20% 안쪽입니다. 유동성 필요 여부와 세금 상황을 함께 보세요.", color: "#e8960a", icon: "" };
   }, [calc]);
 
   // F 컴포넌트는 아래 외부에 정의됨
@@ -125,12 +129,12 @@ function ProfitAnalysisContent() {
 
           {/* 매각 정보 */}
           <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 16, padding: "18px" }}>
-            <p style={{ fontSize: 12, fontWeight: 800, color: "#3b5bdb", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>💰 매각 정보</p>
+            <p style={{ fontSize: 12, fontWeight: 800, color: "#3b5bdb", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>매각 정보</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <FieldInput label="취득가 (매입가)" name="buyPrice" placeholder="30000" icon="🏷️" value={form.buyPrice} onChange={e => setForm(f => ({ ...f, buyPrice: e.target.value }))} />
-              <FieldInput label="현재 추정 매각가" name="currentPrice" placeholder="45000" icon="📈" value={form.currentPrice} onChange={e => setForm(f => ({ ...f, currentPrice: e.target.value }))} />
-              <FieldInput label="대출 잔액" name="loanBalance" placeholder="20000" icon="🏦" value={form.loanBalance} onChange={e => setForm(f => ({ ...f, loanBalance: e.target.value }))} />
-              <FieldInput label="보유 기간" name="holdingYears" placeholder="3" unit="년" icon="📅" value={form.holdingYears} onChange={e => setForm(f => ({ ...f, holdingYears: e.target.value }))} />
+              <FieldInput label="취득가 (매입가)" name="buyPrice" placeholder="30000" value={form.buyPrice} onChange={e => setForm(f => ({ ...f, buyPrice: e.target.value }))} />
+              <FieldInput label="현재 추정 매각가" name="currentPrice" placeholder="45000" value={form.currentPrice} onChange={e => setForm(f => ({ ...f, currentPrice: e.target.value }))} />
+              <FieldInput label="대출 잔액" name="loanBalance" placeholder="20000" value={form.loanBalance} onChange={e => setForm(f => ({ ...f, loanBalance: e.target.value }))} />
+              <FieldInput label="보유 기간" name="holdingYears" placeholder="3" unit="년" value={form.holdingYears} onChange={e => setForm(f => ({ ...f, holdingYears: e.target.value }))} />
               <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", padding: "8px 0" }}>
                 <div onClick={() => setForm(f => ({ ...f, isMain: !f.isMain }))} style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid ${form.isMain ? "#0fa573" : "#ebe9e3"}`, background: form.isMain ? "#0fa573" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, cursor: "pointer" }}>
                   {form.isMain && <span style={{ color: "#fff", fontSize: 13, fontWeight: 900 }}>✓</span>}
@@ -145,10 +149,10 @@ function ProfitAnalysisContent() {
 
           {/* 임대 정보 */}
           <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 16, padding: "18px" }}>
-            <p style={{ fontSize: 12, fontWeight: 800, color: "#0fa573", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>🏠 계속 임대 정보</p>
+            <p style={{ fontSize: 12, fontWeight: 800, color: "#0fa573", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>계속 임대 정보</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <FieldInput label="연간 임대 수입" name="annualRent" placeholder="1440" icon="💰" value={form.annualRent} onChange={e => setForm(f => ({ ...f, annualRent: e.target.value }))} />
-              <FieldInput label="연간 비용 (수리비 등)" name="annualCost" placeholder="200" icon="🔧" value={form.annualCost} onChange={e => setForm(f => ({ ...f, annualCost: e.target.value }))} />
+              <FieldInput label="연간 임대 수입" name="annualRent" placeholder="1440" value={form.annualRent} onChange={e => setForm(f => ({ ...f, annualRent: e.target.value }))} />
+              <FieldInput label="연간 비용 (수리비 등)" name="annualCost" placeholder="200" value={form.annualCost} onChange={e => setForm(f => ({ ...f, annualCost: e.target.value }))} />
               <div>
                 <p style={{ fontSize: 11, color: "#8a8a9a", fontWeight: 700, letterSpacing: ".5px", textTransform: "uppercase", marginBottom: 7 }}>향후 임대 예정 기간</p>
                 <div style={{ display: "flex", gap: 8 }}>
@@ -157,6 +161,7 @@ function ProfitAnalysisContent() {
                   ))}
                 </div>
               </div>
+              <FieldInput label="매각 대금 운용 수익률 (가정)" name="reinvestRate" placeholder="3" unit="%/년" value={form.reinvestRate} onChange={e => setForm(f => ({ ...f, reinvestRate: e.target.value }))} />
             </div>
           </div>
         </div>
@@ -165,8 +170,7 @@ function ProfitAnalysisContent() {
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {!calc ? (
             <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 16, padding: "40px 20px", textAlign: "center" }}>
-              <div style={{ fontSize: 48, marginBottom: 16 }}>📊</div>
-              <p style={{ fontSize: 15, fontWeight: 700, color: "#1a2744", marginBottom: 8 }}>취득가와 현재 매각가를 입력하세요</p>
+                            <p style={{ fontSize: 15, fontWeight: 700, color: "#1a2744", marginBottom: 8 }}>취득가와 현재 매각가를 입력하세요</p>
               <p style={{ fontSize: 13, color: "#8a8a9a" }}>양도세 추정과 임대 수익 비교 분석이 자동으로 계산됩니다</p>
             </div>
           ) : (
@@ -188,7 +192,7 @@ function ProfitAnalysisContent() {
 
               {/* 매각 분석 */}
               <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 16, padding: "18px 20px" }}>
-                <p style={{ fontSize: 12, fontWeight: 800, color: "#3b5bdb", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>💰 즉시 매각 시</p>
+                <p style={{ fontSize: 12, fontWeight: 800, color: "#3b5bdb", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>즉시 매각 시</p>
                 {[
                   { l: "매각가", v: `${calc.cur.toLocaleString()}만원`, c: "#1a2744" },
                   { l: "양도차익", v: `${calc.gain > 0 ? "+" : ""}${calc.gain.toLocaleString()}만원`, c: calc.gain > 0 ? "#e8445a" : "#0fa573" },
@@ -206,7 +210,7 @@ function ProfitAnalysisContent() {
 
               {/* 계속 임대 분석 */}
               <div style={{ background: "#fff", border: "1px solid #ebe9e3", borderRadius: 16, padding: "18px 20px" }}>
-                <p style={{ fontSize: 12, fontWeight: 800, color: "#0fa573", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>🏠 {form.expectedRentYears}년 계속 임대 시</p>
+                <p style={{ fontSize: 12, fontWeight: 800, color: "#0fa573", letterSpacing: "1px", textTransform: "uppercase", marginBottom: 14 }}>{form.expectedRentYears}년 계속 임대 시</p>
                 {[
                   { l: "연간 임대 순수익", v: `${calc.annualNet.toLocaleString()}만원/년`, c: "#1a2744" },
                   { l: `${form.expectedRentYears}년 임대 수익 합계`, v: `${calc.rentTotalNet.toLocaleString()}만원`, c: "#0fa573" },

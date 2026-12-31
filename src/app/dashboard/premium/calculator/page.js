@@ -2,7 +2,10 @@
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "../../../../context/AppContext";
-import { LEGAL_CONVERSION_RATE, BOK_BASE_RATE_AS_OF } from "../../../../lib/constants";
+import { LEGAL_CONVERSION_RATE, BOK_BASE_RATE, BOK_BASE_RATE_AS_OF } from "../../../../lib/constants";
+import { renewalCapText } from "../../../../lib/rent";
+import { compareRentalIncomeTax, RENTAL_TAX_BASIS } from "../../../../lib/rentalIncomeTax";
+import { Calculator } from "lucide-react";
 
 const C = {
   navy:"#1a2744", purple:"#5b4fcf", emerald:"#0fa573",
@@ -12,11 +15,53 @@ const C = {
 };
 
 const TABS = [
-  { key:"roi",      label:"💰 수익률 계산기",       plan:"plus" },
-  { key:"rent",     label:"📈 임대료 인상 계산기",   plan:"plus" },
-  { key:"deposit",  label:"🔑 보증금 반환 계산기",   plan:"plus" },
-  { key:"vacancy",  label:"📉 공실 손실 계산기",     plan:"plus" },
+  { key:"roi",      label:"수익률 계산기",       plan:"plus" },
+  { key:"rent",     label:"임대료 인상 계산기",   plan:"plus" },
+  { key:"deposit",  label:"보증금 반환 계산기",   plan:"plus" },
+  { key:"vacancy",  label:"공실 손실 계산기",     plan:"plus" },
 ];
+
+// ── 법정 상한 계산 — 반올림하면 상한을 넘으므로 원 단위로 계산해 버린다 ──
+// 상가 전환율 상한 = min(연 12%, 기준금리 × 4.5배) — 상가건물 임대차보호법 제12조 · 시행령 제5조
+const SHOP_CONVERSION_RATE = Math.min(12, BOK_BASE_RATE * 4.5);
+const toWon = (man) => Math.round((Number(man) || 0) * 10000);
+// 증액 한도 5% = 20분의 1 (주택임대차보호법 제7조 ② · 상가건물 임대차보호법 시행령 제4조)
+const cap5Won = (man) => Math.floor(toWon(man) / 20);
+// 보증금 → 월세 전환 상한(원/월) = 보증금 × 전환율 ÷ 12
+const convWon = (depMan, ratePct) => Math.floor(toWon(depMan) * Math.round(ratePct * 1000) / 1200000);
+function fmtWon(won) {
+  const man = Math.floor(won / 10000), rest = won % 10000;
+  if (!man) return `${rest.toLocaleString()}원`;
+  return rest ? `${man.toLocaleString()}만 ${rest.toLocaleString()}원` : `${man.toLocaleString()}만원`;
+}
+
+// 주택/상가 전환 — 적용 법과 세율 가정이 달라진다
+function KindSwitch({ kind, onChange, shopLabel = "상가" }) {
+  return (
+    <div style={{ display:"flex", gap:6 }}>
+      {[["주택","주택"],["상가",shopLabel]].map(([k, l]) => (
+        <button key={k} type="button" onClick={() => onChange(k)} className={`chip ${kind===k ? "is-active" : ""}`} style={{ padding:"5px 12px", fontSize:12 }}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+// 수정 가능한 가정값 한 줄 — 근거를 바로 아래에 적는다
+function AssumptionRow({ label, value, setter, unit, step, basis }) {
+  return (
+    <div style={{ padding:"10px 0", borderTop:`1px solid ${C.border}` }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8 }}>
+        <span style={{ fontSize:12, fontWeight:700, color:C.navy }}>{label}</span>
+        <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+          <input type="number" value={value} min={0} step={step} onChange={e => { const v=Number(e.target.value); if(!isNaN(v)&&v>=0) setter(v); }}
+            style={{ width:80, padding:"4px 8px", borderRadius:7, border:`1px solid ${C.border}`, fontSize:13, fontWeight:700, color:C.navy, textAlign:"right", outline:"none", background:"#fff" }} />
+          <span style={{ fontSize:12, color:C.muted }}>{unit}</span>
+        </div>
+      </div>
+      <p style={{ fontSize:11, color:C.muted, lineHeight:1.6, marginTop:4 }}>{basis}</p>
+    </div>
+  );
+}
 
 // ── 시나리오 저장/불러오기 (localStorage, 계산기별 최대 10개) ───────────
 function loadScenariosFromStorage(calcType) {
@@ -137,16 +182,25 @@ function ResultRow({ label, value, color, bold, separator }) {
 }
 
 // ── 수익률 계산기 ─────────────────────────────────────────────────
+// 취득세율 기본 가정 — 주택은 일반세율 1~3%(가액·주택 수에 따라 다름) 중 3%, 상가·토지는 4.6%. 화면에서 수정 가능
+const ACQ_RATE_DEFAULT = { "주택": 3, "상가": 4.6 };
 function ROICalc() {
   const [price, setPrice] = useState(50000);
   const [rent,  setRent]  = useState(300);
   const [dep,   setDep]   = useState(5000);
   const [loan,  setLoan]  = useState(30000);
   const [rate,  setRate]  = useState(4.5);
+  const [kind,  setKind]  = useState("주택"); // 주택 | 상가(토지 포함)
+  const [acqRate,     setAcqRate]     = useState(ACQ_RATE_DEFAULT["주택"]);
+  const [healthRate,  setHealthRate]  = useState(3.4);
+  const [otherIncome, setOtherIncome] = useState(0);
+  const changeKind = (k) => { setKind(k); setAcqRate(ACQ_RATE_DEFAULT[k]); };
 
   const loadProperty = (t) => {
     if (t.dep) setDep(Number(t.dep));
     if (t.rent) setRent(Number(t.rent));
+    if (Number(t.purchase_price) > 0) setPrice(Number(t.purchase_price));
+    changeKind(t.pType === "상가" || t.pType === "토지" ? "상가" : "주택");
   };
   const loadScenario = (d) => {
     if (d.price !== undefined) setPrice(d.price);
@@ -154,13 +208,20 @@ function ROICalc() {
     if (d.dep !== undefined) setDep(d.dep);
     if (d.loan !== undefined) setLoan(d.loan);
     if (d.rate !== undefined) setRate(d.rate);
+    if (d.kind !== undefined) setKind(d.kind);
+    if (d.acqRate !== undefined) setAcqRate(d.acqRate);
+    if (d.healthRate !== undefined) setHealthRate(d.healthRate);
+    if (d.otherIncome !== undefined) setOtherIncome(d.otherIncome);
   };
 
   const annualRent    = rent * 12;
   const loanInterest  = (loan * rate) / 100;
-  const acquisitionTax = Math.round(price * 0.046);
-  const healthIns     = Math.round(annualRent * 0.034);
-  const incomeTax     = Math.max(0, Math.round((annualRent - 2000) * 0.15));
+  const acquisitionTax = Math.round(price * acqRate / 100);
+  const healthIns     = Math.round(annualRent * healthRate / 100);
+  // 소득세는 lib/rentalIncomeTax 의 계산을 그대로 쓴다 — 필요경비는 대출 이자만, 미등록 임대 기준
+  const taxCmp        = compareRentalIncomeTax({ rentIncome: annualRent, registered: false, otherIncome, expenseMode: "actual", actualExpense: loanInterest });
+  const useSeparate   = kind === "주택" && taxCmp.separate.eligible && taxCmp.separate.total <= taxCmp.comprehensive.total;
+  const incomeTax     = Math.round(useSeparate ? taxCmp.separate.total : taxCmp.comprehensive.total);
   const totalExpense  = Math.round(loanInterest + healthIns + incomeTax);
   const netIncome     = annualRent - totalExpense;
   const invested      = price + acquisitionTax - dep - loan;
@@ -171,7 +232,7 @@ function ROICalc() {
 
   return (
     <>
-    <ScenarioBar calcType="roi" state={{ price, rent, dep, loan, rate }} onLoadProperty={loadProperty} onLoadScenario={loadScenario} />
+    <ScenarioBar calcType="roi" state={{ price, rent, dep, loan, rate, kind, acqRate, healthRate, otherIncome }} onLoadProperty={loadProperty} onLoadScenario={loadScenario} />
     <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:20 }}>
       <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
         <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", textTransform:"uppercase" }}>물건 정보 입력</p>
@@ -191,6 +252,20 @@ function ROICalc() {
           <input type="range" min={0} max={20} step={0.1} value={Math.min(rate,20)} onChange={e => setRate(Number(e.target.value))}
             style={{ width:"100%", accentColor:C.navy }} />
         </div>
+        <div style={{ background:C.faint, borderRadius:14, padding:"16px 18px 6px" }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, marginBottom:10 }}>
+            <span style={{ fontSize:13, fontWeight:700, color:C.navy }}>세금·보험료 가정 <span style={{ fontSize:11, fontWeight:600, color:C.muted }}>직접 수정 가능</span></span>
+            <KindSwitch kind={kind} onChange={changeKind} shopLabel="상가·토지" />
+          </div>
+          <AssumptionRow label="취득세율" value={acqRate} setter={setAcqRate} unit="%" step={0.1}
+            basis={kind === "주택"
+              ? "주택 1~3% (가액·주택 수에 따라 다름) 중 3%로 가정했습니다. 6억원 이하 1%, 9억원 초과 3%이고 다주택·법인은 8~12%로 중과되며, 지방교육세·농어촌특별세는 별도입니다 (지방세법 제11조·제13조의2). 실제 세율로 바꿔 주세요."
+              : "상가·토지 유상취득 4.6% = 취득세 4% + 농어촌특별세 0.2% + 지방교육세 0.4% (지방세법 제11조 등)."} />
+          <AssumptionRow label="임대 외 종합소득금액" value={otherIncome} setter={setOtherIncome} unit="만원" step={100}
+            basis="근로·사업 등 임대 외 소득금액(연)입니다. 0이면 임대소득만 있는 것으로 계산해 세액이 낮게 나옵니다." />
+          <AssumptionRow label="건강보험료 가정" value={healthRate} setter={setHealthRate} unit="%" step={0.1}
+            basis="법정 산식이 아니라 연 임대수익 대비 비율로 둔 단순 가정값입니다. 실제 보험료는 직장·지역 가입 여부와 소득·재산에 따라 달라지니 본인 수치로 바꿔 주세요." />
+        </div>
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
         <div style={{ background:`linear-gradient(135deg,${roiColor}15,${roiColor}05)`, border:`2px solid ${roiColor}30`, borderRadius:20, padding:24, textAlign:"center" }}>
@@ -207,15 +282,22 @@ function ROICalc() {
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:12 }}>수익 상세</p>
           <ResultRow label="연 임대수익"       value={annualRent.toLocaleString()+"만원"}            color={C.emerald} />
           <ResultRow label="대출 이자"          value={"-"+Math.round(loanInterest).toLocaleString()+"만원"} color={C.rose} />
-          <ResultRow label="종합소득세 (추정)"  value={"-"+incomeTax.toLocaleString()+"만원"}         color={C.rose} />
-          <ResultRow label="건강보험료 (추정)"  value={"-"+healthIns.toLocaleString()+"만원"}         color={C.rose} />
+          <ResultRow label={`소득세·지방소득세 (추정 · ${useSeparate ? "분리과세" : "종합과세"})`}  value={"-"+incomeTax.toLocaleString()+"만원"}         color={C.rose} />
+          <ResultRow label={`건강보험료 (가정 ${healthRate}%)`}  value={"-"+healthIns.toLocaleString()+"만원"}         color={C.rose} />
           <ResultRow label="총 비용"            value={"-"+totalExpense.toLocaleString()+"만원"}      color={C.rose} bold separator />
           <ResultRow label="순 수익"            value={netIncome.toLocaleString()+"만원"}             color={netIncome>=0?C.emerald:C.rose} bold separator />
+          <p style={{ fontSize:11, color:C.muted, lineHeight:1.7, marginTop:8 }}>
+            소득세 근거 ({RENTAL_TAX_BASIS.year}년 귀속 · {RENTAL_TAX_BASIS.filingLabel} 기준): {useSeparate
+              ? "주택임대 총수입 2,000만원 이하 분리과세 14% — 미등록 임대 필요경비 50%, 임대 외 소득금액 2,000만원 이하이면 기본공제 200만원 (소득세법 제64조의2)."
+              : "종합과세 — 임대 외 소득금액에 임대소득(연 임대수익 − 대출 이자)을 더했을 때 늘어나는 세액. 기본세율(소득세법 제55조)과 본인 기본공제 150만원만 반영했습니다."}
+            {" "}지방소득세 10% 포함. 보증금 간주임대료와 그 밖의 필요경비·공제는 넣지 않은 추정치입니다.
+            {incomeTax === 0 && " 지금 입력값에서는 과세표준이 0으로 계산됐을 뿐이며, 임대 외 소득이 있으면 세금이 생깁니다."}
+          </p>
         </div>
         <div style={{ background:C.faint, border:`1px solid ${C.border}`, borderRadius:16, padding:"14px 18px" }}>
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, marginBottom:8 }}>실투자금 분석</p>
           <ResultRow label="매매가"      value={price.toLocaleString()+"만원"} />
-          <ResultRow label="취득세 (4.6%)" value={"+"+acquisitionTax.toLocaleString()+"만원"} color={C.rose} />
+          <ResultRow label={`취득세 (가정 ${acqRate}%)`} value={"+"+acquisitionTax.toLocaleString()+"만원"} color={C.rose} />
           <ResultRow label="보증금 차감" value={"-"+dep.toLocaleString()+"만원"}  color={C.emerald} />
           <ResultRow label="대출 차감"   value={"-"+loan.toLocaleString()+"만원"} color={C.emerald} />
           <ResultRow label="실투자금"    value={invested.toLocaleString()+"만원"} bold separator />
@@ -232,20 +314,48 @@ function RentIncreaseCalc() {
   const [dep, setDep]       = useState(5000);
   const [method, setMethod] = useState("monthly"); // monthly | deposit | mixed
   const [targetIncrease, setTargetIncrease] = useState(5);
+  const [kind, setKind]     = useState("주택"); // 주택 | 상가
 
-  const maxIncrease   = Math.round(currentRent * 0.05);
-  const legalMax      = currentRent + maxIncrease;
-  const depConversion = Math.round(dep * LEGAL_CONVERSION_RATE / 100 / 12);
-  const totalCurrent  = currentRent + depConversion;
+  const loadProperty = (t) => {
+    if (t.rent) setCurrentRent(Number(t.rent));
+    if (t.dep) setDep(Number(t.dep));
+    setKind(t.pType === "상가" ? "상가" : "주택");
+  };
+  const loadScenario = (d) => {
+    if (d.currentRent !== undefined) setCurrentRent(d.currentRent);
+    if (d.dep !== undefined) setDep(d.dep);
+    if (d.method !== undefined) setMethod(d.method);
+    if (d.kind !== undefined) setKind(d.kind);
+  };
 
-  const depositToRent = Math.round(dep * LEGAL_CONVERSION_RATE / 100 / 12);
-  const newRent5      = Math.round(currentRent * 1.05);
-  const newDep5       = Math.round(dep * 1.05);
+  // 금액은 모두 원 단위 — 5%(20분의 1)와 전환율 상한을 넘지 않도록 버림
+  const isShop        = kind === "상가";
+  const convRate      = isShop ? SHOP_CONVERSION_RATE : LEGAL_CONVERSION_RATE;
+  const maxIncrease   = cap5Won(currentRent);
+  const legalMax      = toWon(currentRent) + maxIncrease;
+  const depositToRent = convWon(dep, convRate);
+  const newDep5       = toWon(dep) + cap5Won(dep);
+  // 환산보증금이 가장 높은 지역 기준도 넘는 상가는 5% 한도 적용 대상이 아니다 (lib/rent 의 판정을 그대로 사용)
+  const shopOverCap   = isShop && renewalCapText({ pType: "상가", dep, rent: currentRent }) === "";
 
   return (
+    <>
+    <ScenarioBar calcType="rent" state={{ currentRent, dep, method, kind }} onLoadProperty={loadProperty} onLoadScenario={loadScenario} />
     <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:20 }}>
       <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
         <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", textTransform:"uppercase" }}>현재 계약 정보</p>
+        <div style={{ background:C.faint, borderRadius:14, padding:"16px 18px" }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, marginBottom:8 }}>
+            <span style={{ fontSize:13, fontWeight:700, color:C.navy }}>물건 유형</span>
+            <KindSwitch kind={kind} onChange={setKind} />
+          </div>
+          <p style={{ fontSize:11, color:C.muted, lineHeight:1.7 }}>
+            {isShop
+              ? "상가의 5% 증액 한도는 환산보증금(보증금 + 월세 × 100)이 지역별 기준 이내인 임대차에 적용됩니다 (상가건물 임대차보호법 제2조·제11조, 시행령 제4조). 임차인의 계약갱신요구권은 최초 임대차 기간을 포함해 10년까지입니다 (같은 법 제10조)."
+              : "주택은 증액 한도 5%가 적용되고(주택임대차보호법 제7조), 임차인의 계약갱신요구권은 1회·2년입니다 (같은 법 제6조의3)."}
+            {" "}토지 임대차에는 두 법의 상한이 적용되지 않습니다.
+          </p>
+        </div>
         <Slider label="현재 월세" value={currentRent} setter={setCurrentRent} min={10} max={2000} step={5} />
         <Slider label="현재 보증금" value={dep} setter={setDep} min={0} max={100000} step={500} />
         <div style={{ background:C.faint, borderRadius:14, padding:"16px 18px" }}>
@@ -270,44 +380,57 @@ function RentIncreaseCalc() {
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
         <div style={{ background:"linear-gradient(135deg,rgba(26,39,68,0.06),rgba(26,39,68,0.02))", border:`2px solid rgba(26,39,68,0.15)`, borderRadius:20, padding:24 }}>
-          <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:16 }}>🏛️ 임대차 3법 기준 (5% 상한)</p>
-          <ResultRow label="현재 월세"   value={currentRent.toLocaleString()+"만원"} />
-          <ResultRow label="5% 상한 인상액" value={"+"+maxIncrease.toLocaleString()+"만원"} color={C.amber} />
-          <ResultRow label="법정 최대 월세" value={legalMax.toLocaleString()+"만원"}   color={C.navy} bold separator />
+          <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:16 }}>{isShop ? "상가건물 임대차보호법 제11조 · 시행령 제4조" : "주택임대차보호법 제7조"} (증액 한도 5%)</p>
+          <ResultRow label="현재 월세"   value={fmtWon(toWon(currentRent))} />
+          <ResultRow label="5% 상한 인상액" value={"+"+fmtWon(maxIncrease)} color={C.amber} />
+          <ResultRow label="법정 최대 월세" value={fmtWon(legalMax)}   color={C.navy} bold separator />
+          <p style={{ fontSize:11, color:C.muted, lineHeight:1.6, marginTop:6 }}>5%를 넘지 않도록 원 단위에서 버림했습니다.</p>
+          {shopOverCap && (
+            <p style={{ fontSize:12, color:C.amber, fontWeight:700, lineHeight:1.6, marginTop:8 }}>
+              입력하신 금액의 환산보증금({fmtWon(toWon(dep + currentRent * 100))})은 기준이 가장 높은 서울의 기준도 넘어, 5% 한도가 적용되지 않는 계약으로 보입니다.
+            </p>
+          )}
         </div>
         <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, padding:"16px 20px" }}>
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:12 }}>
             {method === "monthly" ? "월세 인상 결과" : method === "deposit" ? "보증금 인상 결과" : "전환 시나리오"}
           </p>
           {method === "monthly" && <>
-            <ResultRow label="현재 월세"  value={currentRent.toLocaleString()+"만원"} />
-            <ResultRow label="인상 후"    value={newRent5.toLocaleString()+"만원"} color={C.emerald} bold separator />
-            <ResultRow label="연간 추가 수익" value={(maxIncrease*12).toLocaleString()+"만원"} color={C.emerald} />
+            <ResultRow label="현재 월세"  value={fmtWon(toWon(currentRent))} />
+            <ResultRow label="인상 후"    value={fmtWon(legalMax)} color={C.emerald} bold separator />
+            <ResultRow label="연간 추가 수익" value={fmtWon(maxIncrease*12)} color={C.emerald} />
           </>}
           {method === "deposit" && <>
             <ResultRow label="현재 보증금" value={dep.toLocaleString()+"만원"} />
-            <ResultRow label="인상 후"     value={newDep5.toLocaleString()+"만원"} color={C.emerald} bold separator />
-            <ResultRow label="추가 보증금" value={(newDep5-dep).toLocaleString()+"만원"} color={C.emerald} />
-            <ResultRow label="월세 전환 시" value={"+"+depositToRent.toLocaleString()+"만원/월"} color={C.amber} />
+            <ResultRow label="인상 후"     value={fmtWon(newDep5)} color={C.emerald} bold separator />
+            <ResultRow label="추가 보증금" value={fmtWon(cap5Won(dep))} color={C.emerald} />
+            <ResultRow label="월세 전환 시" value={"최대 +"+fmtWon(depositToRent)+"/월"} color={C.amber} />
           </>}
           {method === "mixed" && <>
             <ResultRow label="현재 보증금"    value={dep.toLocaleString()+"만원"} />
-            <ResultRow label="보증금 1000만 감소 시" value={"월세 +"+(Math.round(1000*LEGAL_CONVERSION_RATE/100/12)).toLocaleString()+"만원"} color={C.amber} />
-            <ResultRow label="법정 전환율 상한"  value={`연 ${LEGAL_CONVERSION_RATE}% (기준금리 ${BOK_BASE_RATE_AS_OF} 기준)`} color={C.muted} />
+            <ResultRow label="보증금 1,000만원 감소 시" value={"월세 최대 +"+fmtWon(convWon(1000, convRate))} color={C.amber} />
+            <ResultRow label="법정 전환율 상한"  value={`연 ${convRate}% (기준금리 ${BOK_BASE_RATE_AS_OF} 기준)`} color={C.muted} />
             <div style={{ marginTop:12, padding:"12px", background:"rgba(232,150,10,0.06)", borderRadius:10 }}>
-              <p style={{ fontSize:12, color:C.amber, fontWeight:700 }}>보증금 1000만원 = 월세 약 {(1000 * LEGAL_CONVERSION_RATE / 100 / 12).toFixed(1)}만원 (법정 상한)</p>
+              <p style={{ fontSize:12, color:C.amber, fontWeight:700 }}>보증금 1,000만원 = 월세 최대 {fmtWon(convWon(1000, convRate))} (법정 상한)</p>
             </div>
           </>}
         </div>
         <div style={{ background:"rgba(15,165,115,0.06)", border:"1px solid rgba(15,165,115,0.2)", borderRadius:14, padding:"14px 16px" }}>
-          <p style={{ fontSize:12, fontWeight:700, color:C.emerald, marginBottom:6 }}>💡 환산 월세 (참고)</p>
+          <p style={{ fontSize:12, fontWeight:700, color:C.emerald, marginBottom:6 }}>환산 월세 (참고)</p>
           <p style={{ fontSize:13, color:C.muted, lineHeight:1.7 }}>
             현재 보증금 {dep.toLocaleString()}만원을 월세로 환산하면<br/>
-            <strong style={{ color:C.emerald }}>+{depositToRent.toLocaleString()}만원/월</strong> (법정 전환율 상한 연 {LEGAL_CONVERSION_RATE}% 기준)
+            <strong style={{ color:C.emerald }}>최대 +{fmtWon(depositToRent)}/월</strong> (법정 전환율 상한 연 {convRate}% 기준)
+          </p>
+          <p style={{ fontSize:11, color:C.muted, lineHeight:1.7, marginTop:8 }}>
+            {isShop
+              ? `상가 전환율 상한 = 연 12%와 "기준금리 ${BOK_BASE_RATE}% × 4.5배 = ${BOK_BASE_RATE * 4.5}%" 중 낮은 값 = 연 ${SHOP_CONVERSION_RATE}% (상가건물 임대차보호법 제12조 · 시행령 제5조)`
+              : `주택 전환율 상한 = 연 10%와 "기준금리 ${BOK_BASE_RATE}% + 2%p" 중 낮은 값 = 연 ${LEGAL_CONVERSION_RATE}% (주택임대차보호법 제7조의2 · 시행령 제9조)`}
+            {" "}· 한국은행 기준금리 {BOK_BASE_RATE_AS_OF} 기준이며 기준금리가 바뀌면 달라집니다.
           </p>
         </div>
       </div>
     </div>
+    </>
   );
 }
 
@@ -324,7 +447,19 @@ function DepositReturnCalc() {
   const lateAmount  = Math.round(returnAmt * (lateRate / 12) * months);
   const netReturn   = Math.max(0, returnAmt + lateAmount);
 
+  const loadProperty = (t) => {
+    if (t.dep) setDep(Number(t.dep));
+  };
+  const loadScenario = (d) => {
+    if (d.dep !== undefined) setDep(d.dep);
+    if (d.unpaid !== undefined) setUnpaid(d.unpaid);
+    if (d.repair !== undefined) setRepair(d.repair);
+    if (d.months !== undefined) setMonths(d.months);
+  };
+
   return (
+    <>
+    <ScenarioBar calcType="deposit" state={{ dep, unpaid, repair, months }} onLoadProperty={loadProperty} onLoadScenario={loadScenario} />
     <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:20 }}>
       <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
         <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", textTransform:"uppercase" }}>보증금 정보</p>
@@ -379,6 +514,7 @@ function DepositReturnCalc() {
         </div>
       </div>
     </div>
+    </>
   );
 }
 
@@ -409,9 +545,9 @@ function VacancyCalc() {
   const loanCost      = Math.round((loan * rate / 100) / 12) * vacancy;
   const taxSaving     = Math.round(totalLost * taxRate / 100);
   const netLoss       = totalLost + loanCost - taxSaving;
-  const annualRent    = (rent + mgt) * 12;
-  const vacancyRate   = ((vacancy / 12) * 100).toFixed(1);
-  const effectiveYield = (((annualRent - totalLost - loanCost) / ((rent+mgt)*12 || 1)) * 100).toFixed(1);
+  // 공실 기간 비율은 1년 기준이라 12개월 이하일 때만 표시한다 (24개월을 "200%"로 적지 않는다)
+  const vacancyShare  = vacancy <= 12 ? ((vacancy / 12) * 100).toFixed(1) : null;
+  const lossInMonths  = monthlyLost > 0 ? (netLoss / monthlyLost).toFixed(1) : null;
 
   return (
     <>
@@ -450,7 +586,7 @@ function VacancyCalc() {
           <p style={{ fontSize:48, fontWeight:900, color:C.rose, letterSpacing:"-2px", lineHeight:1 }}>
             {netLoss.toLocaleString()}<span style={{ fontSize:20 }}>만원</span>
           </p>
-          <p style={{ fontSize:12, color:C.muted, marginTop:8 }}>공실율 {vacancyRate}% / 실효 수익률 {effectiveYield}%</p>
+          <p style={{ fontSize:12, color:C.muted, marginTop:8 }}>공실 {vacancy}개월{vacancyShare && ` (1년 중 ${vacancyShare}%)`}{lossInMonths && ` · 월 임대수입 약 ${lossInMonths}개월분`}</p>
         </div>
         <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, padding:"16px 20px" }}>
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:12 }}>손실 상세</p>
@@ -508,7 +644,7 @@ function CalculatorContent() {
       </button>
 
       <div style={{ display:"flex", alignItems:"center", gap:14, marginBottom:24 }}>
-        <div style={{ width:48, height:48, borderRadius:14, background:"linear-gradient(135deg,#e8960a,#c9920a)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:24 }}>📐</div>
+        <div style={{ width:48, height:48, borderRadius:14, background:"var(--surface2)", border:"1px solid var(--border)", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}><Calculator size={22} color={C.navy} /></div>
         <div>
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:3 }}>
             <h1 style={{ fontSize:22, fontWeight:900, color:"var(--text)", letterSpacing:"-.4px" }}>임대 계산기</h1>

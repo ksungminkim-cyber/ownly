@@ -27,18 +27,8 @@ export default function CheckoutPage() {
   const [agreedRefund, setAgreedRefund] = useState(false);
   const [agreedThirdParty, setAgreedThirdParty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
 
   const plan = PLANS[planId];
-
-  useEffect(() => {
-    // 이메일 가입자는 이름이 full_name 에 저장된다 — 가입 때 받은 정보를 다시 입력하게 하지 않는다
-    const metaName = user?.user_metadata?.name || user?.user_metadata?.full_name;
-    if (metaName) setCustomerName(metaName);
-    else if (user?.email) setCustomerName(user.email.split("@")[0]);
-    if (user?.user_metadata?.phone) setCustomerPhone(user.user_metadata.phone);
-  }, [user]);
 
   // 퍼널 계측 — 결제 페이지 진입
   useEffect(() => {
@@ -73,8 +63,6 @@ export default function CheckoutPage() {
   // 흐름: /api/billing/kakao/ready → next_redirect_url 로 이동 → 카카오 인증 → success 페이지 → approve
   const handlePay = async () => {
     if (!allAgreed) { toast("필수 약관 3가지에 모두 동의해주세요", "error"); return; }
-    if (!customerName.trim()) { toast("이름을 입력해주세요", "error"); return; }
-    if (!customerPhone.trim()) { toast("연락처를 입력해주세요", "error"); return; }
     if (!user?.id) { toast("로그인이 필요합니다", "error"); return; }
 
     track("pay_click", { plan: planId, cycle: billingCycle, from: new URLSearchParams(window.location.search).get("from") || null });
@@ -89,7 +77,7 @@ export default function CheckoutPage() {
       const res = await fetch("/api/billing/kakao/ready", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ planId, cycle: billingCycle, customerName, customerPhone }),
+        body: JSON.stringify({ planId, cycle: billingCycle }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -97,7 +85,7 @@ export default function CheckoutPage() {
         if (/KAKAOPAY_SECRET_KEY/.test(data.error || "")) {
           await supabase.from("billing_waitlist").upsert({
             user_id: user.id, email: user.email || null,
-            customer_name: customerName, customer_phone: customerPhone,
+            customer_name: user.email || "", customer_phone: "",
             plan: planId, cycle: billingCycle, pg: selectedPg, status: "waiting",
           }, { onConflict: "user_id" });
           setWaitlistSaved(true);
@@ -179,25 +167,8 @@ export default function CheckoutPage() {
             </div>
           </Card>
 
-          {/* 결제자 정보 */}
-          <Card num="2" title="결제자 정보" subtitle="세금계산서·영수증 발행 시 사용됩니다">
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              <Field label="이름" required>
-                <Input value={customerName} onChange={setCustomerName} placeholder="홍길동" />
-              </Field>
-              <Field label="연락처" required>
-                <Input value={customerPhone} onChange={setCustomerPhone} placeholder="010-0000-0000" />
-              </Field>
-              <div style={{ gridColumn: "1 / -1" }}>
-                <Field label="이메일">
-                  <Input value={user?.email || ""} disabled />
-                </Field>
-              </div>
-            </div>
-          </Card>
-
           {/* 결제 수단 */}
-          <Card num="3" title="결제 수단">
+          <Card num="2" title="결제 수단">
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {PG_OPTIONS.map(pg => (
                 <PgRadio key={pg.id} pg={pg} active={selectedPg === pg.id} onClick={() => setSelectedPg(pg.id)} />
@@ -206,7 +177,7 @@ export default function CheckoutPage() {
           </Card>
 
           {/* 주문 요약 */}
-          <Card num="4" title="주문 요약">
+          <Card num="3" title="주문 요약">
             <div style={{ background: "#f8f7f4", borderRadius: 12, padding: "18px 20px" }}>
               <Row label="상품" value="임대 물건 관리 구독권" />
               <Row label="플랜" value={plan.name} />
@@ -215,7 +186,7 @@ export default function CheckoutPage() {
               <Row label="결제 수단" value={PG_OPTIONS.find(p => p.id === selectedPg)?.label || ""} />
               <div style={{ height: 1, background: "#e5e3dd", margin: "14px 0" }} />
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <span style={{ fontSize: 14, color: "#0f172a", fontWeight: 800 }}>구독료</span>
+                <span style={{ fontSize: 14, color: "#0f172a", fontWeight: 800 }}>오늘 결제 금액</span>
                 <div style={{ textAlign: "right" }}>
                   <span style={{ fontSize: 24, fontWeight: 900, color: "#0f172a", letterSpacing: "-0.5px" }}>₩{totalAmount.toLocaleString()}</span>
                   <p style={{ fontSize: 11, color: "#9ca3af", margin: "2px 0 0" }}>VAT 포함</p>
@@ -223,12 +194,12 @@ export default function CheckoutPage() {
               </div>
             </div>
             <p style={{ marginTop: 12, fontSize: 12, color: "#6b7280", lineHeight: 1.7, padding: "0 4px" }}>
-              📄 결제 후 [설정 → 결제 관리]에서 세금계산서 발행 가능 (법인·개인사업자 모두)
+              세금계산서가 필요하시면 결제 후 inquiry@mclean21.com 으로 사업자등록증과 함께 요청해 주세요.
             </p>
           </Card>
 
           {/* 약관 동의 */}
-          <Card num="5" title="약관 동의" subtitle="아래 3가지 모두 동의 시 결제 진행">
+          <Card num="4" title="약관 동의" subtitle="아래 3가지 모두 동의 시 결제 진행">
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <CheckboxLabel checked={agreed} onChange={setAgreed}>
                 [필수] <Link href="/legal/terms" target="_blank" style={{ color: "#5b4fcf", textDecoration: "underline" }}>서비스 이용약관</Link> 및 <Link href="/legal/privacy" target="_blank" style={{ color: "#5b4fcf", textDecoration: "underline" }}>개인정보처리방침</Link>에 동의합니다
@@ -236,8 +207,9 @@ export default function CheckoutPage() {
               <CheckboxLabel checked={agreedRefund} onChange={setAgreedRefund}>
                 [필수] 정기결제 자동 갱신 및 환불 정책에 동의합니다
               </CheckboxLabel>
+              <p style={{ margin: "-2px 0 2px 30px", fontSize: 11.5, color: "#6b7280", lineHeight: 1.6 }}>결제일로부터 7일 이내이고 유료 기능을 쓰지 않았다면 전액 환불됩니다. 그 외에는 해지해도 결제한 기간이 끝날 때까지 이용할 수 있습니다 (이용약관 제7조).</p>
               <CheckboxLabel checked={agreedThirdParty} onChange={setAgreedThirdParty}>
-                [필수] 결제정보(이름·연락처·결제수단)를 PG사(카카오페이)에 제공함에 동의합니다
+                [필수] 결제 처리를 위해 결제정보를 PG사(카카오페이)에 제공함에 동의합니다
               </CheckboxLabel>
             </div>
 
@@ -262,7 +234,7 @@ export default function CheckoutPage() {
               <div style={{ padding: "22px 20px", borderRadius: 16, background: "rgba(15,165,115,0.08)", border: "1px solid rgba(15,165,115,0.3)", textAlign: "center" }}>
                 <p style={{ fontSize: 24, marginBottom: 8 }}>✅</p>
                 <p style={{ fontSize: 15, fontWeight: 800, color: "#0fa573", marginBottom: 4 }}>사전 등록이 완료되었습니다</p>
-                <p style={{ fontSize: 12, color: "#4a5568", lineHeight: 1.7 }}>카카오페이 정기결제 심사 통과 즉시 <b>{user?.email || "등록 이메일"}</b>로 안내드리겠습니다.</p>
+                <p style={{ fontSize: 12, color: "#4a5568", lineHeight: 1.7 }}>결제가 준비되는 대로 <b>{user?.email || "등록 이메일"}</b>로 안내드리겠습니다.</p>
               </div>
             ) : (
               <button onClick={handlePay} disabled={submitting || !allAgreed}
@@ -285,9 +257,7 @@ export default function CheckoutPage() {
 
             {/* 트러스트 배지 (3개로 정제) */}
             <div style={{ marginTop: 14, display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
-              <TrustBadge icon="🔒" label="SSL 256bit 암호화" />
               <TrustBadge icon="🛡️" label="공식 PG 가맹점" />
-              <TrustBadge icon="✓" label="개인정보보호법 준수" />
             </div>
 
             <p style={{ fontSize: 11, color: "#9ca3af", textAlign: "center", marginTop: 12, lineHeight: 1.6 }}>
@@ -448,34 +418,6 @@ function TrustBadge({ icon, label }) {
       <span>{icon}</span>
       <span>{label}</span>
     </div>
-  );
-}
-
-function Field({ label, required, children }) {
-  return (
-    <div>
-      <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#4b5563", marginBottom: 6 }}>
-        {label}{required && <span style={{ color: "#ef4444", marginLeft: 3 }}>*</span>}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function Input({ value, onChange, placeholder, disabled }) {
-  return (
-    <input value={value} onChange={e => onChange?.(e.target.value)} placeholder={placeholder} disabled={disabled}
-      style={{
-        width: "100%", padding: "11px 14px", fontSize: 14,
-        color: disabled ? "#9ca3af" : "#0f172a",
-        background: disabled ? "#f3f4f6" : "#fafaf7",
-        border: "1px solid #e5e7eb", borderRadius: 10,
-        outline: "none", boxSizing: "border-box",
-        transition: "border-color .15s",
-      }}
-      onFocus={e => e.target.style.borderColor = "#5b4fcf"}
-      onBlur={e => e.target.style.borderColor = "#e5e7eb"}
-    />
   );
 }
 

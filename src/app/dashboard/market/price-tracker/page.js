@@ -22,7 +22,8 @@ const TYPE_MAP = {
 function getLastNMonths(n) {
   const months = [];
   const now = new Date();
-  for (let i = n - 1; i >= 0; i--) {
+  // 진행 중인 당월은 신고가 덜 들어와 마지막 점이 급락한 것처럼 보이므로 제외하고 직전 n개월을 본다 (임대 수요 추이와 같은 기준)
+  for (let i = n; i >= 1; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const ym = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`;
     const label = `${d.getFullYear().toString().slice(2)}.${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -32,7 +33,7 @@ function getLastNMonths(n) {
 }
 
 export default function PriceTrackerPage() {
-  return <PlanGate feature="mapSearch"><PriceTrackerContent /></PlanGate>; // "reports" 는 무료 플랜도 true 라 잠금이 걸리지 않았음 — 요금제의 "주변 매물 조회 · 시세 추이" 항목과 같은 키
+  return <PlanGate feature="mapSearch" page="priceTracker"><PriceTrackerContent /></PlanGate>; // "reports" 는 무료 플랜도 true 라 잠금이 걸리지 않았음 — 요금제의 "주변 매물 조회 · 시세 추이" 항목과 같은 키
 }
 
 function PriceTrackerContent() {
@@ -86,7 +87,7 @@ function PriceTrackerContent() {
               // 매매
               const prices = data.items.map(i => parseInt((i.dealAmount || "0").replace(/,/g, "")) / 10000);
               const avg = prices.reduce((s, v) => s + v, 0) / prices.length;
-              results.push({ label, 매매평균: Math.round(avg * 10) / 10, count: data.totalCount || data.items.length }); // 평균은 조회된 표본(최대 200건/구), 건수는 국토부 전체 건수
+              results.push({ label, 매매평균: Math.round(avg * 10) / 10, count: data.totalCount || data.items.length, sample: data.items.length }); // 평균은 조회된 표본(최대 200건/구), 건수는 국토부 전체 건수
 
             } else if (type.includes("rent")) {
               // ✅ 전월세 공통 로직 - apt_rent, villa_rent, offi_rent 모두 동일하게 처리
@@ -105,6 +106,7 @@ function PriceTrackerContent() {
                 ...(jeonseAvg !== null && { 전세평균: Math.round(jeonseAvg * 10) / 10 }),
                 ...(wolseAvg  !== null && { 월세평균: Math.round(wolseAvg) }),
                 count: data.totalCount || data.items.length,
+                sample: data.items.length,
                 jeonseCount: jeonse.length,
                 wolseCount: wolse.length,
               });
@@ -126,14 +128,16 @@ function PriceTrackerContent() {
         const isRent = type.includes("rent");
         const isTrade = type === "apt_trade";
         const key = isTrade ? "매매평균" : "전세평균";
-        const latest = validData[validData.length - 1]?.[key];
-        const prev   = validData[validData.length - 2]?.[key];
-        const oldest = validData[0]?.[key];
+        const last = validData[validData.length - 1], before = validData[validData.length - 2], first = validData[0];
+        const latest = last?.[key];
+        const prev   = before?.[key];
+        const oldest = first?.[key];
         const change1m  = latest && prev   ? ((latest - prev)   / prev   * 100).toFixed(1) : null;
         const change12m = latest && oldest ? ((latest - oldest) / oldest * 100).toFixed(1) : null;
         const totalTx = validData.reduce((s, r) => s + r.count, 0);
         const latestWolse = isRent ? validData[validData.length - 1]?.월세평균 : null;
-        setStats({ latest, latestWolse, change1m, change12m, totalTx, key, isRent, isTrade });
+        // 화면에 "무엇을 어느 달끼리 비교했는지"를 적기 위해 기준 월·표본 수를 함께 넘긴다
+        setStats({ latest, latestWolse, change1m, change12m, totalTx, key, isRent, isTrade, lastLabel: last.label, prevLabel: before.label, firstLabel: first.label, lastSample: isTrade ? last.sample : last.jeonseCount, lastWolseSample: last.wolseCount, capped: validData.some(r => r.sample < r.count) });
       }
     } catch (e) {
       setError("데이터 조회 실패: " + e.message);
@@ -156,15 +160,15 @@ function PriceTrackerContent() {
   return (
     <div style={{ padding: "28px 28px 80px", maxWidth: 920, margin: "0 auto", fontFamily: "'Pretendard','DM Sans',sans-serif" }}>
       <div style={{ marginBottom: 18 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>📈 시세 트래커 (12개월 심층 분석)</h1>
-        <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>국토부 실거래가 기반 · 12개월 추이 · 거래 유형별 (전월세/매매)</p>
-      </div>
-      <div style={{ background: "rgba(91,79,207,0.05)", border: "1px solid rgba(91,79,207,0.2)", borderRadius: 10, padding: "10px 14px", marginBottom: 12, fontSize: 12, color: "#5b4fcf", lineHeight: 1.6 }}>
-        💡 <b>최근 3개월 종합 통계</b>는 <Link href="/sise" style={{ color: "#5b4fcf", fontWeight: 700, textDecoration: "underline" }}>전국 시세 페이지</Link>에서 확인하세요. 본 페이지는 <b>12개월 장기 트렌드</b>와 <b>거래 유형별 추이</b>를 분석합니다.
+        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>시세 트래커</h1>
+        <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>국토부 실거래가 기반 · 최근 12개월 추이 (당월 제외) · 거래 유형별 (전월세/매매)</p>
+        <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6, lineHeight: 1.6 }}>
+          내 물건 지역의 12개월 흐름을 거래 유형별로 보고, 내 월세 평균과 나란히 비교합니다. 목록에 없는 지역은 <Link href="/sise" style={{ color: "var(--accent)", fontWeight: 700, textDecoration: "underline" }}>전국 시세</Link>에서 최근 3개월 요약을 볼 수 있습니다.
+        </p>
       </div>
       {myRegion && (
         <div style={{ background: "rgba(15,165,115,0.06)", border: "1px solid rgba(15,165,115,0.25)", borderRadius: 10, padding: "10px 14px", marginBottom: 20, fontSize: 12, color: "#0fa573", lineHeight: 1.6 }}>
-          📍 내 물건 지역 <b>{myRegion}</b>으로 자동 선택했습니다.
+          내 물건이 있는 <b>{myRegion}</b> 지역을 자동 선택했습니다.
           {myMonthlyAvg && <> 내 월세 평균 <b>{myMonthlyAvg.toLocaleString()}만원</b>은 차트의 점선으로 표시됩니다.</>}
         </div>
       )}
@@ -191,24 +195,24 @@ function PriceTrackerContent() {
             {
               label: `최근 전세평균`,
               value: stats.latest ? `${stats.latest}억` : "-",
-              sub: tradeType,
+              sub: `${stats.lastLabel} · 전세 표본 ${stats.lastSample}건`,
               show: !stats.isTrade,
             },
             {
               label: `최근 월세평균`,
               value: stats.latestWolse ? `${stats.latestWolse}만원` : "-",
-              sub: tradeType,
+              sub: `${stats.lastLabel} · 월세 표본 ${stats.lastWolseSample}건`,
               show: stats.isRent,
             },
             {
               label: `최근 매매평균`,
               value: stats.latest ? `${stats.latest}억` : "-",
-              sub: tradeType,
+              sub: `${stats.lastLabel} · 표본 ${stats.lastSample}건`,
               show: stats.isTrade,
             },
-            { label: "전월 대비", value: stats.change1m ? `${stats.change1m > 0 ? "+" : ""}${stats.change1m}%` : "-", color: stats.change1m > 0 ? "#e11d48" : "#0fa573", show: true },
-            { label: "12개월 변동", value: stats.change12m ? `${stats.change12m > 0 ? "+" : ""}${stats.change12m}%` : "-", color: stats.change12m > 0 ? "#e11d48" : "#0fa573", show: true },
-            { label: "총 거래 건수", value: `${stats.totalTx.toLocaleString()}건`, sub: "최근 12개월", show: true },
+            { label: `${stats.isTrade ? "매매" : "전세"} 평균 · 직전 달 대비`, sub: `${stats.prevLabel} → ${stats.lastLabel}`, value: stats.change1m ? `${stats.change1m > 0 ? "+" : ""}${stats.change1m}%` : "-", color: stats.change1m > 0 ? "#e11d48" : "#0fa573", show: true },
+            { label: `${stats.isTrade ? "매매" : "전세"} 평균 · 기간 변동`, sub: `${stats.firstLabel} → ${stats.lastLabel}`, value: stats.change12m ? `${stats.change12m > 0 ? "+" : ""}${stats.change12m}%` : "-", color: stats.change12m > 0 ? "#e11d48" : "#0fa573", show: true },
+            { label: "총 거래 건수", value: `${stats.totalTx.toLocaleString()}건`, sub: "최근 12개월 (당월 제외) · 국토부 신고 건수", show: true },
           ].filter(c => c.show).map((c, i) => (
             <div key={i} style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 14, padding: "16px 18px" }}>
               <div style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600, marginBottom: 6 }}>{c.label}</div>
@@ -226,7 +230,8 @@ function PriceTrackerContent() {
             <LineChart data={chartData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--text-muted)" }} />
-              <YAxis tick={{ fontSize: 11, fill: "var(--text-muted)" }} />
+              <YAxis yAxisId="left" tick={{ fontSize: 11, fill: "var(--text-muted)" }} unit="억" />
+              {isRentType && <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: "#0fa573" }} unit="만" />}
               <Tooltip
                 formatter={(v, n) => [
                   n === "월세평균" ? `${v}만원` : `${v}억`,
@@ -235,23 +240,25 @@ function PriceTrackerContent() {
                 labelStyle={{ fontWeight: 700 }}
                 contentStyle={{ borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)" }}
               />
-              {isTradeType && <Line type="monotone" dataKey="매매평균" stroke="#1a2744" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} connectNulls />}
-              {isRentType  && <Line type="monotone" dataKey="전세평균" stroke="#1a2744" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} connectNulls />}
-              {isRentType  && <Line type="monotone" dataKey="월세평균" stroke="#0fa573" strokeWidth={2}   dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls />}
+              {isTradeType && <Line yAxisId="left" type="monotone" dataKey="매매평균" stroke="#1a2744" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} connectNulls />}
+              {isRentType  && <Line yAxisId="left" type="monotone" dataKey="전세평균" stroke="#1a2744" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} connectNulls />}
+              {isRentType  && <Line yAxisId="right" type="monotone" dataKey="월세평균" stroke="#0fa573" strokeWidth={2}   dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls />}
               {isRentType && myMonthlyAvg && (
-                <ReferenceLine y={myMonthlyAvg} stroke="#e8445a" strokeDasharray="6 4" strokeWidth={1.5} label={{ value: `내 월세 평균 ${myMonthlyAvg}만원`, position: "right", fill: "#e8445a", fontSize: 11, fontWeight: 700 }} />
+                <ReferenceLine yAxisId="right" ifOverflow="extendDomain" y={myMonthlyAvg} stroke="#e8445a" strokeDasharray="6 4" strokeWidth={1.5} label={{ value: `내 월세 평균 ${myMonthlyAvg}만원`, position: "insideTopRight", fill: "#e8445a", fontSize: 11, fontWeight: 700 }} />
               )}
             </LineChart>
           </ResponsiveContainer>
           <p style={{ fontSize: 11, color: "var(--text-faint)", textAlign: "center", marginTop: 8 }}>
-            출처: 국토교통부 실거래가 공개시스템 · 단위: 억원(전세/매매), 만원(월세)
+            출처: 국토교통부 실거래가 공개시스템 · {isRentType ? "왼쪽 축: 전세 보증금 평균(억원) · 오른쪽 축: 월세 평균(만원)" : "단위: 억원"}
+          </p>
+          <p style={{ fontSize: 11, color: "var(--text-faint)", textAlign: "center", marginTop: 4, lineHeight: 1.6 }}>
+            기준 월 {chartData[0].label}~{chartData[chartData.length - 1].label} (당월 제외) · 평균은 월별 조회 표본(구별 최대 200건)의 단순 평균이며 면적·층은 반영하지 않았습니다{stats?.capped ? " · 거래가 200건을 넘는 달은 일부만 반영됩니다" : ""} · 거래 건수는 국토부 신고 건수입니다.
           </p>
         </div>
       )}
 
       {!loading && chartData.length === 0 && (
         <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-muted)" }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}>📊</div>
           <p style={{ fontSize: 14, fontWeight: 600 }}>지역과 유형을 선택 후 조회하세요</p>
           <p style={{ fontSize: 12, marginTop: 4 }}>국토부 실거래가 기준 · 최근 1개월 후 반영</p>
         </div>

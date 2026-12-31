@@ -16,7 +16,8 @@ const FAQS = [
   { q: "무료 플랜에서 물건 수가 한도를 넘으면?", a: "이미 등록한 물건과 데이터는 그대로 유지되고, 새 물건만 추가할 수 없게 됩니다. 플러스로 전환하면 바로 이어서 등록할 수 있습니다." },
   { q: "무료 플랜에서 내용증명은 어디까지 쓸 수 있나요?", a: `작성과 미리보기는 무료 도구(/tools/certified)에서 가입 없이 무제한이고, 워터마크가 들어간 미리보기 인쇄는 무료 가입 후 가능합니다. 워터마크 없는 정식 발급과 발송 이력·등기번호 기록은 플러스(월 ${plus.price.toLocaleString()}원)에서 제한 없이 쓸 수 있습니다.` },
   { q: "2026년 9월 10일 이전에 가입했는데 어떻게 되나요?", a: `그 전에 가입한 계정은 안내드린 대로 ${LEGACY_FREE_UNTIL_LABEL}까지 플러스 기능을 무료로 쓰실 수 있습니다 (내용증명 월 ${LEGACY_LIMITS.certified}건·알림톡 월 ${LEGACY_LIMITS.kakaoMonthly}건·AI 분석 월 ${LEGACY_LIMITS.aiPricing}회 한도). 그 이후에는 무료 플랜으로 전환되며, 계속 쓰시려면 플러스를 구독하시면 됩니다.` },
-  { q: "세금계산서 발행이 가능한가요?", a: "네. 법인·개인사업자 모두 결제 후 설정 → 결제 관리에서 요청하시면 발행해 드립니다." },
+  { q: "환불은 어떻게 되나요?", a: "결제일로부터 7일 이내이고 유료 기능을 쓰지 않았다면 전액 환불됩니다. 그 외에는 해지해도 결제한 기간이 끝날 때까지 이용할 수 있고 남은 기간은 환불되지 않습니다 (이용약관 제7조). 환불은 카카오페이 결제 취소로 처리됩니다." },
+  { q: "세금계산서 발행이 가능한가요?", a: "네. 법인·개인사업자 모두 결제 후 inquiry@mclean21.com 으로 사업자등록증과 함께 요청하시면 발행해 드립니다." },
 ];
 
 export default function PricingPage() {
@@ -177,7 +178,7 @@ export default function PricingPage() {
       <div style={{ textAlign: "center", padding: isMobile ? "24px 16px" : "32px", background: "linear-gradient(135deg,rgba(26,39,68,0.04),rgba(79,70,229,0.05))", borderRadius: 20, border: "1px solid var(--border)" }}>
         <p style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "var(--text)", marginBottom: 8, wordBreak: "keep-all" }}>{isPaid ? "이용해 주셔서 감사합니다" : "아직 고민 중이신가요?"}</p>
         <p style={{ fontSize: 13, color: "#8a8a9a", marginBottom: 18, wordBreak: "keep-all" }}>{isPaid ? "필요한 기능이 있으면 inquiry@mclean21.com 으로 언제든 알려주세요." : "무료 플랜으로 먼저 써 보고, 한도가 부족해질 때 올리셔도 됩니다."}</p>
-        <button onClick={() => router.push("/dashboard")} style={{ padding: "12px 28px", borderRadius: 12, background: "#1a2744", color: "#fff", border: "none", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>대시보드로 이동 →</button>
+        {isPaid ? <button className="btn btn-fill" onClick={() => router.push("/dashboard")}>대시보드로 이동</button> : <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}><button className="btn btn-fill" onClick={goCheckout}>월 {plus.price.toLocaleString()}원으로 시작하기</button><button className="btn btn-ghost" onClick={() => router.push("/dashboard")}>무료로 계속 쓰기</button></div>}
       </div>
     </div>
   );

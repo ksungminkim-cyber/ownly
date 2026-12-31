@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "../../../../context/AppContext";
 import PlanGate from "../../../../components/PlanGate";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend } from "recharts";
+import { MapPin } from "lucide-react";
 
 const C = {
   navy: "#1a2744", navyLight: "#2d4270", purple: "#5b4fcf",
@@ -28,17 +29,17 @@ const LAWD_MAP = {
 
 const TYPE_OPTIONS = [
   // 임대 (전월세) — 거래 빈도 높음, 3개월 기본
-  { key: "apt_rent",    label: "🏢 아파트 · 전월세",      mode: "rent",  defaultMonths: 3,  group: "임대" },
-  { key: "villa_rent",  label: "🏠 연립·다세대 · 전월세",  mode: "rent",  defaultMonths: 3,  group: "임대" },
-  { key: "offi_rent",   label: "🏬 오피스텔 · 전월세",    mode: "rent",  defaultMonths: 3,  group: "임대" },
-  { key: "house_rent",  label: "🏡 단독·다가구 · 전월세",  mode: "rent",  defaultMonths: 6,  group: "임대" },
+  { key: "apt_rent",    label: "아파트 · 전월세",      mode: "rent",  defaultMonths: 3,  group: "임대" },
+  { key: "villa_rent",  label: "연립·다세대 · 전월세",  mode: "rent",  defaultMonths: 3,  group: "임대" },
+  { key: "offi_rent",   label: "오피스텔 · 전월세",    mode: "rent",  defaultMonths: 3,  group: "임대" },
+  { key: "house_rent",  label: "단독·다가구 · 전월세",  mode: "rent",  defaultMonths: 6,  group: "임대" },
   // 매매 — 거래 빈도 유형별로 다름
-  { key: "apt_trade",   label: "🏢 아파트 · 매매",         mode: "trade", defaultMonths: 3,  group: "매매" },
-  { key: "villa_trade", label: "🏠 연립·다세대 · 매매",    mode: "trade", defaultMonths: 6,  group: "매매" },
-  { key: "offi_trade",  label: "🏬 오피스텔 · 매매",       mode: "trade", defaultMonths: 6,  group: "매매" },
-  { key: "house_trade", label: "🏡 단독·다가구 · 매매",    mode: "trade", defaultMonths: 6,  group: "매매" },
-  { key: "nrg_trade",   label: "🏪 상업·업무용 · 매매",    mode: "trade", defaultMonths: 12, group: "매매" },
-  { key: "land_trade",  label: "🌳 토지 · 매매",           mode: "trade", defaultMonths: 12, group: "매매" },
+  { key: "apt_trade",   label: "아파트 · 매매",         mode: "trade", defaultMonths: 3,  group: "매매" },
+  { key: "villa_trade", label: "연립·다세대 · 매매",    mode: "trade", defaultMonths: 6,  group: "매매" },
+  { key: "offi_trade",  label: "오피스텔 · 매매",       mode: "trade", defaultMonths: 6,  group: "매매" },
+  { key: "house_trade", label: "단독·다가구 · 매매",    mode: "trade", defaultMonths: 6,  group: "매매" },
+  { key: "nrg_trade",   label: "상업·업무용 · 매매",    mode: "trade", defaultMonths: 12, group: "매매" },
+  { key: "land_trade",  label: "토지 · 매매",           mode: "trade", defaultMonths: 12, group: "매매" },
 ];
 
 const TYPE_BY_KEY = Object.fromEntries(TYPE_OPTIONS.map(o => [o.key, o]));
@@ -79,8 +80,6 @@ const ADJACENT_REGIONS = {
   "경기 부천시": ["서울 강서구", "서울 구로구"],
   "부산 해운대구": ["부산 수영구"],
   "부산 수영구": ["부산 해운대구"],
-  "인천 연수구": ["인천 송도"],
-  "인천 송도": ["인천 연수구"],
 };
 
 // 거래 유형 판정 (전세 vs 월세)
@@ -94,11 +93,12 @@ function formatMan(n) {
 }
 
 // 동·로 이름 → 구 매핑 (주소에 구가 안 적혀도 감지)
+// 신사동은 강남구·은평구·관악구에 모두 있어 넣지 않는다 (같은 키가 두 번 적혀 뒤의 은평구가 강남구를 덮어쓰고 있었음) — 구가 적힌 주소는 1단계에서 잡힌다
 const DONG_TO_GU = {
   // 마포구
   "서교동":"마포구","합정동":"마포구","망원동":"마포구","연남동":"마포구","상암동":"마포구","공덕동":"마포구","아현동":"마포구","대흥동":"마포구","성산동":"마포구","신공덕동":"마포구","염리동":"마포구","용강동":"마포구","현석동":"마포구","창전동":"마포구","양화로":"마포구","월드컵로":"마포구","와우산로":"마포구",
   // 강남구
-  "역삼동":"강남구","삼성동":"강남구","청담동":"강남구","논현동":"강남구","신사동":"강남구","압구정동":"강남구","대치동":"강남구","도곡동":"강남구","개포동":"강남구","세곡동":"강남구","수서동":"강남구","일원동":"강남구","테헤란로":"강남구","강남대로":"강남구","언주로":"강남구","도산대로":"강남구",
+  "역삼동":"강남구","삼성동":"강남구","청담동":"강남구","논현동":"강남구","압구정동":"강남구","대치동":"강남구","도곡동":"강남구","개포동":"강남구","세곡동":"강남구","수서동":"강남구","일원동":"강남구","테헤란로":"강남구","강남대로":"강남구","언주로":"강남구","도산대로":"강남구",
   // 서초구
   "서초동":"서초구","반포동":"서초구","잠원동":"서초구","방배동":"서초구","양재동":"서초구","내곡동":"서초구","우면동":"서초구","염곡동":"서초구",
   // 송파구
@@ -124,7 +124,7 @@ const DONG_TO_GU = {
   // 서대문구
   "신촌동":"서대문구","대신동":"서대문구","홍제동":"서대문구","홍은동":"서대문구","남가좌동":"서대문구","북가좌동":"서대문구","연희동":"서대문구","북아현동":"서대문구",
   // 은평구
-  "녹번동":"은평구","불광동":"은평구","갈현동":"은평구","구산동":"은평구","대조동":"은평구","역촌동":"은평구","응암동":"은평구","신사동":"은평구","증산동":"은평구","수색동":"은평구","진관동":"은평구",
+  "녹번동":"은평구","불광동":"은평구","갈현동":"은평구","구산동":"은평구","대조동":"은평구","역촌동":"은평구","응암동":"은평구","증산동":"은평구","수색동":"은평구","진관동":"은평구",
   // 종로구
   "삼청동":"종로구","부암동":"종로구","평창동":"종로구","가회동":"종로구","계동":"종로구","연건동":"종로구","원서동":"종로구","재동":"종로구","인사동":"종로구","종로":"종로구","세종로":"종로구",
   // 중구
@@ -143,24 +143,29 @@ const DONG_TO_GU = {
   "면목동":"중랑구","상봉동":"중랑구","중화동":"중랑구","묵동":"중랑구","신내동":"중랑구","망우동":"중랑구",
 };
 
-// 내 물건 주소에서 구(區) 추론 — 실패 시 서울 강남구 기본
+// 주소 맨 앞의 시·도 — 다른 시·도의 같은 구 이름(부산 중구·강서구 등)을 서울로 잡지 않기 위한 확인용
+const SIDO_NAMES = ["서울", "경기", "부산", "인천", "대구", "대전", "광주", "울산", "세종", "강원", "충북", "충남", "충청", "전북", "전남", "전라", "경북", "경남", "경상", "제주"];
+
+// 내 물건 주소에서 구(區) 추론 — 인식하지 못하면 null (예전에는 "서울 강남구"를 돌려줘 엉뚱한 지역과 비교됐음)
 function guessRegionFromProperty(t) {
-  if (!t?.addr) return "서울 강남구";
-  const addr = t.addr;
-  // 1) 직접 구명이 들어있는지
-  for (const region of Object.keys(LAWD_MAP)) {
+  const addr = (t?.addr || "").trim();
+  if (!addr) return null;
+  const addrSido = SIDO_NAMES.find(s => addr.startsWith(s)) || null;
+  const regions = Object.keys(LAWD_MAP).filter(r => !addrSido || r.startsWith(addrSido + " "));
+  // 1) 구·시 이름이 그대로 들어있는지 — 전체 이름을 먼저 다 본다 ("서초구 강남대로"가 앞 순서의 강남구로 잡히지 않게)
+  for (const region of regions) {
+    if (addr.includes(region.split(" ")[1])) return region;
+  }
+  // 1-2) "서울 강남"처럼 '구'를 생략한 표기
+  for (const region of regions) {
     const [sido, gu] = region.split(" ");
-    if (addr.includes(gu)) return region;
     if (addr.includes(sido) && addr.includes(gu.slice(0, 2))) return region;
   }
-  // 2) 동·로명으로 구 역추론
-  for (const [dong, gu] of Object.entries(DONG_TO_GU)) {
-    if (addr.includes(dong)) {
-      const region = Object.keys(LAWD_MAP).find(r => r.endsWith(" " + gu));
-      if (region) return region;
-    }
-  }
-  return "서울 강남구";
+  // 2) 동·로명으로 구 역추론 (서울만) — 가장 긴 이름 우선 ("상계동"이 "계동"으로, "면목동"이 "목동"으로 잡히지 않게)
+  if (addrSido && addrSido !== "서울") return null;
+  const dong = Object.keys(DONG_TO_GU).filter(d => addr.includes(d)).sort((a, b) => b.length - a.length)[0];
+  if (dong && LAWD_MAP["서울 " + DONG_TO_GU[dong]]) return "서울 " + DONG_TO_GU[dong];
+  return null;
 }
 
 function propertyTypeGuess(t) {
@@ -192,7 +197,7 @@ function MapSearchContent() {
   // 내 물건 선택 시 지역/유형 자동 추정
   const pickTenant = (t) => {
     setSelectedTenantId(t.id);
-    setRegion(guessRegionFromProperty(t));
+    setRegion(guessRegionFromProperty(t) || ""); // 인식 실패 시 다른 지역과 비교하지 않도록 비워 두고 직접 고르게 한다
     setType(propertyTypeGuess(t));
     setData(null);
   };
@@ -217,12 +222,13 @@ function MapSearchContent() {
           .catch(e => ({ error: e.message || "network error" }))
       )
     );
-    const err = results.find(r => r.error);
-    if (err) throw new Error(err.error);
+    const err = results.find(r => r.error || r.molitError); // 국토부 오류(한도 초과·점검 등)를 "0건"으로 보여주지 않는다
+    if (err) throw new Error(err.error || err.molitError);
     return { results, monthArr };
   };
 
   const runSearch = async (region, type) => {
+    if (!LAWD_MAP[region]) { setError("지역을 먼저 선택해 주세요."); return; }
     setLoading(true);
     setError("");
     setData(null);
@@ -308,8 +314,13 @@ function MapSearchContent() {
       allItems.sort((a, b) => (b._ym + b._day).localeCompare(a._ym + a._day));
 
       // 최근 달이 월 거래량 대비 비정상적으로 적으면 "신고 지연" 경고 플래그
+      // 건수는 국토부 totalCount(신고 건수 전체). 조회는 구별 월 200건까지라 거래가 많은 달은 표본(items)이 전체보다 적다 — 평균·목록은 표본 기준임을 화면에 적는다
       const byMonthCount = {};
-      allItems.forEach(i => { byMonthCount[i._ym] = (byMonthCount[i._ym] || 0) + 1; });
+      results.forEach((res, idx) => {
+        const n = Math.max(Number(res.totalCount) || 0, (res.items || []).length);
+        if (n > 0) byMonthCount[monthArr[idx]] = n;
+      });
+      const totalReported = Object.values(byMonthCount).reduce((s, n) => s + n, 0);
       const sortedYms = Object.keys(byMonthCount).sort();
       const lastYm = sortedYms[sortedYms.length - 1];
       const avgOthers = sortedYms.length > 1
@@ -329,9 +340,12 @@ function MapSearchContent() {
           const items = allItems.filter(i => i._ym === ym);
           const m = items.filter(i => i._monthly > 0);
           const j = items.filter(i => i._monthly === 0);
-          return { label: `${ym.slice(2, 4)}.${ym.slice(4, 6)}`, total: items.length, jeonse: j.length, wolse: m.length, avgMonthly: m.length > 0 ? Math.round(m.reduce((s, i) => s + i._monthly, 0) / m.length) : 0 };
+          // 전세·월세 건수는 표본 비율을 신고 건수에 곱한 값 (표본이 전체이면 실제 건수와 같다)
+          const n = byMonthCount[ym] || 0;
+          const jEst = items.length > 0 ? Math.round(n * j.length / items.length) : 0;
+          return { label: `${ym.slice(2, 4)}.${ym.slice(4, 6)}`, total: n, jeonse: jEst, wolse: items.length > 0 ? n - jEst : 0, avgMonthly: m.length > 0 ? Math.round(m.reduce((s, i) => s + i._monthly, 0) / m.length) : 0 };
         });
-        setData({ months: monthArr.length, mode, items: allItems, monthly: monthlyItems, jeonse: jeonseItems, avgMonthly, avgMonthlyDeposit, avgJeonseDeposit, avgArea, jeonseRatio, byMonth, total: allItems.length, expandedToMonths: expanded, lagWarning });
+        setData({ months: monthArr.length, mode, items: allItems, monthly: monthlyItems, jeonse: jeonseItems, avgMonthly, avgMonthlyDeposit, avgJeonseDeposit, avgArea, jeonseRatio, byMonth, total: totalReported, sample: allItems.length, expandedToMonths: expanded, lagWarning });
       } else {
         const amounts = allItems.map(i => i._dealAmount).filter(a => a > 0);
         const avgDeal = amounts.length > 0 ? Math.round(amounts.reduce((s, a) => s + a, 0) / amounts.length) : 0;
@@ -352,11 +366,11 @@ function MapSearchContent() {
           const amts = items.map(i => i._dealAmount).filter(a => a > 0);
           return {
             label: `${ym.slice(2, 4)}.${ym.slice(4, 6)}`,
-            total: items.length,
+            total: byMonthCount[ym] || 0,
             avgDeal: amts.length > 0 ? Math.round(amts.reduce((s, a) => s + a, 0) / amts.length) : 0,
           };
         });
-        setData({ months: monthArr.length, mode, items: allItems, avgDeal, minDeal, maxDeal, medianDeal, avgArea, avgPerPyeong, byMonth, total: allItems.length, expandedToMonths: expanded, lagWarning });
+        setData({ months: monthArr.length, mode, items: allItems, avgDeal, minDeal, maxDeal, medianDeal, avgArea, avgPerPyeong, byMonth, total: totalReported, sample: allItems.length, expandedToMonths: expanded, lagWarning });
       }
     } catch (e) {
       setError("분석 중 오류: " + (e.message || ""));
@@ -384,28 +398,32 @@ function MapSearchContent() {
         style={{ background: "none", border: "none", color: C.muted, fontSize: 13, fontWeight: 600, cursor: "pointer", marginBottom: 14, padding: 0 }}>← 뒤로가기</button>
 
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 22 }}>
-        <div style={{ width: 48, height: 48, borderRadius: 14, background: `linear-gradient(135deg,${C.navy},${C.purple})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>🗺️</div>
+        <div style={{ width: 48, height: 48, borderRadius: 14, background: "var(--surface2)", border: "1px solid var(--border)", color: C.navy, display: "flex", alignItems: "center", justifyContent: "center" }}><MapPin size={22} /></div>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-            <h1 style={{ fontSize: 22, fontWeight: 900, color: "var(--text)", letterSpacing: "-.4px" }}>주변 매물 조회</h1>
-            <span style={{ fontSize: 10, fontWeight: 800, color: "#c9920a", background: "rgba(201,146,10,0.12)", padding: "3px 8px", borderRadius: 6 }}>플러스</span>
+            <h1 style={{ fontSize: 22, fontWeight: 900, color: "var(--text)", letterSpacing: "-.4px" }}>주변 실거래 조회</h1>
           </div>
-          <p style={{ fontSize: 13, color: C.muted }}>국토부 실거래 · 유형별 자동 조회 기간 · 내 물건 주변 시세 비교</p>
+          <p style={{ fontSize: 13, color: C.muted }}>국토부 실거래 신고 내역 (구 단위) · 유형별 조회 기간 자동 설정 · 내 물건 월세와 지역 평균 비교</p>
         </div>
       </div>
 
       {/* 내 물건 선택 */}
       {tenants.length > 0 && (
         <div style={{ background: "var(--surface)", border: `1px solid var(--border)`, borderRadius: 14, padding: "14px 18px", marginBottom: 16 }}>
-          <p style={{ fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 8 }}>🔗 내 물건에서 자동 세팅</p>
+          <p style={{ fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 8 }}>내 물건에서 자동 세팅</p>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {tenants.slice(0, 8).map(t => (
               <button key={t.id} onClick={() => pickTenant(t)}
                 style={{ padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer", border: `1px solid ${selectedTenantId === t.id ? C.indigo : "var(--border)"}`, background: selectedTenantId === t.id ? C.indigo + "15" : "transparent", color: selectedTenantId === t.id ? C.indigo : "var(--text-muted)" }}>
-                {t.pType === "상가" ? "🏪" : "🏠"} {(t.addr || "").slice(0, 14)}{t.status === "공실" ? " · 공실" : ` · ${t.name}`}
+                {(t.addr || "").slice(0, 14)}{t.status === "공실" ? " · 공실" : ` · ${t.name}`}
               </button>
             ))}
           </div>
+          {selectedTenant && !region && (
+            <p style={{ fontSize: 12, color: "var(--text)", marginTop: 10, lineHeight: 1.6 }}>
+              &ldquo;{selectedTenant.addr || "주소 없음"}&rdquo; 주소에서 지역(구)을 인식하지 못했습니다. 다른 지역 시세와 비교되지 않도록 지역을 비워 두었습니다 — 아래에서 지역을 직접 선택해 주세요. 목록에 없는 지역은 아직 조회할 수 없습니다.
+            </p>
+          )}
         </div>
       )}
 
@@ -413,6 +431,7 @@ function MapSearchContent() {
       <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap", alignItems: "center" }}>
         <select value={region} onChange={e => { setRegion(e.target.value); setData(null); }}
           style={{ padding: "9px 14px", borderRadius: 10, border: "1.5px solid var(--border)", background: "var(--surface)", color: "var(--text)", fontSize: 13, fontWeight: 600, minWidth: 160 }}>
+          {!region && <option value="">지역을 선택해 주세요</option>}
           {Object.keys(LAWD_MAP).map(k => <option key={k}>{k}</option>)}
         </select>
         <select value={type} onChange={e => { setType(e.target.value); setData(null); }}
@@ -424,14 +443,20 @@ function MapSearchContent() {
             {TYPE_OPTIONS.filter(o => o.mode === "trade").map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
           </optgroup>
         </select>
-        <button onClick={search} disabled={loading}
-          style={{ padding: "9px 22px", borderRadius: 10, background: loading ? "#94a3b8" : C.navy, color: "#fff", fontWeight: 700, fontSize: 13, border: "none", cursor: loading ? "not-allowed" : "pointer" }}>
-          {loading ? "조회 중..." : "🔍 실거래 조회"}
+        <button onClick={search} disabled={loading || !region}
+          style={{ padding: "9px 22px", borderRadius: 10, background: loading || !region ? "#94a3b8" : C.navy, color: "#fff", fontWeight: 700, fontSize: 13, border: "none", cursor: loading || !region ? "not-allowed" : "pointer" }}>
+          {loading ? "조회 중..." : "실거래 조회"}
         </button>
         <span style={{ fontSize: 11, color: C.muted }}>
           최근 {TYPE_BY_KEY[type]?.defaultMonths || 3}개월 · 국토부 실거래 · 데이터 없으면 자동 확장
         </span>
       </div>
+
+      {type === "nrg_trade" && (
+        <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 10, padding: "10px 14px", marginBottom: 16, fontSize: 12, color: "var(--text)", lineHeight: 1.6 }}>
+          상업·업무용(상가)은 국토부 실거래 공개 자료에 임대(전월세)가 없어 <b>매매 실거래만</b> 조회됩니다. 내 상가 임대료와의 비교는 제공되지 않습니다.
+        </div>
+      )}
 
       {error && (
         <div style={{ background: "rgba(232,68,90,0.06)", border: "1px solid rgba(232,68,90,0.2)", borderRadius: 10, padding: "12px 16px", marginBottom: 16, fontSize: 12, color: C.rose }}>{error}</div>
@@ -439,7 +464,6 @@ function MapSearchContent() {
 
       {data && data.total === 0 && (
         <div style={{ background: "var(--surface)", border: `1px solid var(--border)`, borderRadius: 14, padding: "28px 24px", marginBottom: 16 }}>
-          <p style={{ fontSize: 32, marginBottom: 8, textAlign:"center" }}>🔍</p>
           <p style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", textAlign: "center", marginBottom: 6 }}>
             {region} · {TYPE_BY_KEY[type]?.label} 최근 실거래 0건
           </p>
@@ -456,7 +480,7 @@ function MapSearchContent() {
                   onMouseEnter={e => { e.currentTarget.style.background = C.indigo + "12"; }}
                   onMouseLeave={e => { e.currentTarget.style.background = C.indigo + "08"; }}>
                   <p style={{ fontSize: 10, fontWeight: 700, color: C.indigo, textTransform: "uppercase", letterSpacing:".5px", marginBottom: 4 }}>
-                    {s.kind === "region" ? "🗺️ 인접 지역" : "🔄 다른 유형"}
+                    {s.kind === "region" ? "인접 지역" : "다른 유형"}
                   </p>
                   <p style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>{s.label}</p>
                 </button>
@@ -471,18 +495,18 @@ function MapSearchContent() {
           {/* 자동 확장 알림 */}
           {data.expandedToMonths && (
             <div style={{ background: "rgba(232,150,10,0.07)", border: "1px solid rgba(232,150,10,0.3)", borderRadius: 10, padding: "10px 14px", marginBottom: 12, fontSize: 12, color: "#b87708" }}>
-              ℹ️ 기본 {TYPE_BY_KEY[type]?.defaultMonths}개월 조회 시 데이터가 부족해 <b>최근 {data.expandedToMonths}개월로 확장</b>해 표시합니다.
+              기본 {TYPE_BY_KEY[type]?.defaultMonths}개월 조회 시 데이터가 부족해 <b>최근 {data.expandedToMonths}개월로 확장</b>해 표시합니다.
             </div>
           )}
           {data.lagWarning && (
             <div style={{ background: "rgba(59,91,219,0.05)", border: "1px solid rgba(59,91,219,0.2)", borderRadius: 10, padding: "10px 14px", marginBottom: 12, fontSize: 12, color: C.indigo }}>
-              📌 최근 달 거래량이 이례적으로 적습니다. 국토부 신고 지연(계약 후 30일 내)으로 아직 반영 안 된 거래가 많을 수 있어요.
+              최근 달 거래량이 이례적으로 적습니다. 국토부 신고 지연(계약 후 30일 내)으로 아직 반영 안 된 거래가 많을 수 있어요.
             </div>
           )}
 
           {/* 비교 카드 */}
           {comparison && (
-            <div style={{ marginBottom: 16, padding: "16px 20px", borderRadius: 14, background: comparison.diff > 0 ? "rgba(15,165,115,0.08)" : comparison.diff < 0 ? "rgba(232,68,90,0.08)" : "rgba(138,138,154,0.08)", border: `1.5px solid ${comparison.diff > 0 ? C.emerald : comparison.diff < 0 ? C.rose : "#8a8a9a"}33` }}>
+            <div style={{ marginBottom: 16, padding: "16px 20px", borderRadius: 14, background: "var(--surface)", border: "1px solid var(--border)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                 <div>
                   <p style={{ fontSize: 11, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "1px", marginBottom: 4 }}>내 물건 월세 vs 지역 평균</p>
@@ -492,32 +516,35 @@ function MapSearchContent() {
                   </p>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <p style={{ fontSize: 22, fontWeight: 900, color: comparison.diff > 0 ? C.emerald : comparison.diff < 0 ? C.rose : C.muted }}>
+                  <p style={{ fontSize: 22, fontWeight: 900, color: "var(--text)" }}>
                     {comparison.diff > 0 ? "+" : ""}{comparison.diff.toLocaleString()}만 ({comparison.pct > 0 ? "+" : ""}{comparison.pct}%)
                   </p>
                   <p style={{ fontSize: 11, color: C.muted }}>
-                    {comparison.diff > 5 ? "평균보다 높음 — 공실 시 조정 고려" : comparison.diff < -5 ? "평균보다 낮음 — 인상 여력 있음" : "평균 수준"}
+                    {comparison.diff > 5 ? "지역 평균보다 높습니다" : comparison.diff < -5 ? "지역 평균보다 낮습니다" : "지역 평균과 비슷합니다"}
                   </p>
                 </div>
               </div>
+              <p style={{ fontSize: 11, color: C.muted, marginTop: 10, lineHeight: 1.6 }}>
+                월세 금액만 비교했습니다 (면적·보증금·층·연식 미반영). 지역 평균은 {region} {TYPE_BY_KEY[type]?.label} 중 월세 거래 표본 {data.monthly.length.toLocaleString()}건(최근 {data.months}개월)의 단순 평균이라, 내 물건과 면적·보증금이 다르면 차이가 크게 날 수 있습니다.
+              </p>
             </div>
           )}
 
           {/* KPI 그리드 */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 10, marginBottom: 20 }}>
             {(data.mode === "rent" ? [
-              { l: "실거래 총 건수", v: data.total.toLocaleString() + "건", c: C.navy, sub: `최근 ${data.months || 3}개월` },
-              { l: "평균 월세", v: formatMan(data.avgMonthly) + "원", c: C.emerald, sub: `${data.monthly.length}건 기준` },
-              { l: "평균 월세 보증금", v: formatMan(data.avgMonthlyDeposit) + "원", c: C.indigo, sub: "월세 평균" },
-              { l: "평균 전세 보증금", v: formatMan(data.avgJeonseDeposit) + "원", c: C.purple, sub: `${data.jeonse.length}건` },
+              { l: "실거래 총 건수", v: data.total.toLocaleString() + "건", c: C.navy, sub: `최근 ${data.months || 3}개월 · 국토부 신고 건수` },
+              { l: "평균 월세", v: formatMan(data.avgMonthly) + "원", c: C.emerald, sub: `월세 표본 ${data.monthly.length.toLocaleString()}건 기준` },
+              { l: "평균 월세 보증금", v: formatMan(data.avgMonthlyDeposit) + "원", c: C.indigo, sub: `월세 표본 ${data.monthly.length.toLocaleString()}건 기준` },
+              { l: "평균 전세 보증금", v: formatMan(data.avgJeonseDeposit) + "원", c: C.purple, sub: `전세 표본 ${data.jeonse.length.toLocaleString()}건 기준` },
               { l: "평균 전용면적", v: data.avgArea ? data.avgArea + "㎡" : "-", c: C.navy, sub: "㎡ 기준" },
-              { l: "전세 비중", v: data.jeonseRatio + "%", c: data.jeonseRatio > 50 ? C.purple : C.emerald, sub: "전세/월세 중" },
+              { l: "전세 비중", v: data.jeonseRatio + "%", c: data.jeonseRatio > 50 ? C.purple : C.emerald, sub: "조회 표본 기준" },
             ] : [
-              { l: "실거래 총 건수", v: data.total.toLocaleString() + "건", c: C.navy, sub: `최근 ${data.months || 3}개월` },
-              { l: "평균 거래가", v: formatMan(data.avgDeal) + "원", c: C.emerald, sub: "산술 평균" },
+              { l: "실거래 총 건수", v: data.total.toLocaleString() + "건", c: C.navy, sub: `최근 ${data.months || 3}개월 · 국토부 신고 건수` },
+              { l: "평균 거래가", v: formatMan(data.avgDeal) + "원", c: C.emerald, sub: `표본 ${data.sample.toLocaleString()}건 산술 평균` },
               { l: "중앙값 거래가", v: formatMan(data.medianDeal) + "원", c: C.indigo, sub: "극단값 배제" },
-              { l: "최저 거래가", v: formatMan(data.minDeal) + "원", c: C.navy, sub: "3개월 최저" },
-              { l: "최고 거래가", v: formatMan(data.maxDeal) + "원", c: C.rose, sub: "3개월 최고" },
+              { l: "최저 거래가", v: formatMan(data.minDeal) + "원", c: C.navy, sub: `최근 ${data.months || 3}개월 최저` },
+              { l: "최고 거래가", v: formatMan(data.maxDeal) + "원", c: C.rose, sub: `최근 ${data.months || 3}개월 최고` },
               { l: type === "land_trade" ? "평균 토지면적" : "평균 전용면적", v: data.avgArea ? data.avgArea + "㎡" : "-", c: C.navy, sub: "㎡ 기준" },
               ...(data.avgPerPyeong > 0 ? [{ l: "평당 평균 거래가", v: formatMan(data.avgPerPyeong) + "원", c: C.purple, sub: "3.3058㎡ 기준" }] : []),
             ]).map(k => (
@@ -529,10 +556,16 @@ function MapSearchContent() {
             ))}
           </div>
 
+          {data.sample < data.total && (
+            <p style={{ fontSize: 11, color: C.muted, lineHeight: 1.6, marginTop: -8, marginBottom: 20 }}>
+              거래가 많은 지역이라 구별로 월 최대 200건까지만 조회했습니다. 평균·중앙값·최저·최고·아래 목록은 조회한 표본 {data.sample.toLocaleString()}건 기준이고, 총 건수와 월별 거래량은 국토부 신고 건수({data.total.toLocaleString()}건)입니다.
+            </p>
+          )}
+
           {/* 월별 거래량 차트 */}
           <div className="grid-2col" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 20 }}>
             <div style={{ background: "var(--surface)", border: `1px solid var(--border)`, borderRadius: 14, padding: "16px 16px 10px" }}>
-              <p style={{ fontSize: 12, fontWeight: 700, color: "var(--text)", marginBottom: 10 }}>월별 거래량</p>
+              <p style={{ fontSize: 12, fontWeight: 700, color: "var(--text)", marginBottom: 10 }}>월별 거래량 (국토부 신고 건수){data.mode === "rent" && data.sample < data.total && <span style={{ fontWeight: 500, color: C.muted }}> · 전세·월세 구분은 표본 비율로 추정</span>}</p>
               <ResponsiveContainer width="100%" height={180}>
                 <BarChart data={data.byMonth}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
@@ -542,11 +575,11 @@ function MapSearchContent() {
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   {data.mode === "rent" ? (
                     <>
-                      <Bar dataKey="jeonse" stackId="a" fill={C.purple} name="전세" radius={[0, 0, 0, 0]} />
-                      <Bar dataKey="wolse" stackId="a" fill={C.emerald} name="월세" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="jeonse" stackId="a" fill={C.purple} name="전세" maxBarSize={28} radius={[0, 0, 0, 0]} />
+                      <Bar dataKey="wolse" stackId="a" fill={C.emerald} name="월세" maxBarSize={28} radius={[4, 4, 0, 0]} />
                     </>
                   ) : (
-                    <Bar dataKey="total" fill={C.navy} name="매매" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="total" fill={C.navy} name="매매" maxBarSize={28} radius={[4, 4, 0, 0]} />
                   )}
                 </BarChart>
               </ResponsiveContainer>
@@ -574,7 +607,7 @@ function MapSearchContent() {
           {/* 실거래 리스트 */}
           <div style={{ background: "var(--surface)", border: `1px solid var(--border)`, borderRadius: 14, overflow: "hidden" }}>
             <div style={{ padding: "12px 16px", background: "var(--surface2)", borderBottom: "1px solid var(--border)" }}>
-              <p style={{ fontSize: 12, fontWeight: 800, color: "var(--text)" }}>최근 실거래 내역 ({data.total}건)</p>
+              <p style={{ fontSize: 12, fontWeight: 800, color: "var(--text)" }}>최근 실거래 내역 ({data.sample < data.total ? `조회 표본 ${data.sample.toLocaleString()}건 / 신고 ${data.total.toLocaleString()}건` : `${data.total.toLocaleString()}건`})</p>
             </div>
             <div style={{ maxHeight: 500, overflowY: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
@@ -640,20 +673,19 @@ function MapSearchContent() {
             </div>
             {data.items.length > 200 && (
               <div style={{ padding: "10px 16px", fontSize: 11, color: C.muted, textAlign: "center", borderTop: "1px solid var(--border)" }}>
-                상위 200건만 표시됩니다. 자세한 분석은 <a href="/dashboard/market/vacancy-risk" style={{ color: C.indigo, fontWeight: 600 }}>공실 위험 지수</a>를 이용하세요.
+                상위 200건만 표시됩니다. 아파트 전월세의 12개월 거래량 흐름은 <a href="/dashboard/market/vacancy-risk" style={{ color: C.indigo, fontWeight: 600 }}>임대 수요 추이</a>에서 볼 수 있습니다.
               </div>
             )}
           </div>
 
           <p style={{ fontSize: 11, color: C.muted, textAlign: "center", marginTop: 12 }}>
-            출처: 국토교통부 실거래가 공개시스템 · 지역: {region} · 최근 {data.expandedToMonths || TYPE_BY_KEY[type]?.defaultMonths || 3}개월
+            출처: 국토교통부 실거래가 공개시스템 · 지역: {region} · 최근 {data.expandedToMonths || TYPE_BY_KEY[type]?.defaultMonths || 3}개월 (당월 포함 — 신고 지연으로 최근 달은 이후에 늘어날 수 있습니다)
           </p>
         </>
       )}
 
       {!data && !loading && (
         <div style={{ background: "var(--surface)", border: `1px dashed var(--border)`, borderRadius: 14, padding: "48px 24px", textAlign: "center" }}>
-          <p style={{ fontSize: 32, marginBottom: 10 }}>🗺️</p>
           <p style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>지역과 유형을 선택하고 실거래를 조회하세요</p>
           <p style={{ fontSize: 12, color: C.muted }}>내 물건을 선택하면 지역·유형이 자동 세팅됩니다</p>
         </div>

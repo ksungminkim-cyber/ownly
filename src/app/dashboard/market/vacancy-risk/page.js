@@ -1,20 +1,17 @@
 // src/app/dashboard/market/vacancy-risk/page.js
 "use client";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { LAWD_MAP, findRegionFromAddr } from "../../../../lib/regions";
+import { daysLeft } from "../../../../lib/constants";
+import { useApp } from "../../../../context/AppContext";
 import PlanGate from "../../../../components/PlanGate";
 
 // 임대 수요 추이 (플러스 플랜)
 // 국토부 아파트 전월세 실거래의 월별 신고 건수만으로 수요 흐름을 보여준다.
 // 2026-10 이전에는 구별 "한국부동산원 공실률"·상업용 공실률을 코드에 직접 적어 표시했으나, R-ONE 은 주택 공실률을 작성하지 않고
 // 상업용 공실률도 구가 아니라 시도·상권 단위로만 공표한다(출처를 댈 수 없는 수치) → 전부 제거. 공실률이 아니라 "거래량 추이"임을 화면에 명시한다.
-const LAWD_MAP = {
-  "서울 강남구": "11680", "서울 서초구": "11650", "서울 송파구": "11710",
-  "서울 마포구": "11440", "서울 용산구": "11170", "서울 성동구": "11200",
-  "서울 강동구": "11740", "서울 노원구": "11350", "서울 영등포구": "11560",
-  "서울 관악구": "11620", "경기 성남시": "41130", "경기 수원시": "41110",
-  "경기 용인시": "41460", "경기 고양시": "41280",
-};
+// 지역 목록은 시세 트래커와 같은 src/lib/regions.js 의 LAWD_MAP (주소 → 지역 인식 findRegionFromAddr 와 같은 이름 체계)
 
 function getLastNMonths(n) {
   const months = [];
@@ -30,20 +27,40 @@ function getLastNMonths(n) {
   return months;
 }
 
-// 최근 3개월 vs 이전 3개월 거래량 변화율로만 판정 (다른 가중치 없음)
+// 최근 3개월 vs 이전 3개월 거래량 변화율로만 판정 (다른 가중치 없음).
+// 신고 지연(최근 달 과소 집계)·이사철 계절성이 섞이는 비교라 "수요 감소" 같은 단정은 쓰지 않고 거래량 증감만 말한다. 강한 표현은 감소 폭이 클 때(-30% 이하)만.
 function demandLabel(changePct) {
-  if (changePct <= -15) return { label: "수요 감소", color: "#e11d48", bg: "#fff1f2", note: "임대 거래가 뚜렷하게 줄었습니다. 만기 물건은 공실 기간이 길어질 수 있습니다." };
-  if (changePct < -5)   return { label: "약세",     color: "#d97706", bg: "#fffbeb", note: "임대 거래가 다소 줄었습니다." };
-  if (changePct <= 5)   return { label: "보합",     color: "#0284c7", bg: "#f0f9ff", note: "임대 거래량이 이전 분기와 비슷합니다." };
-  return { label: "수요 증가", color: "#0fa573", bg: "#f0fdf4", note: "임대 거래가 늘었습니다." };
+  if (changePct <= -30) return { label: "거래량 크게 감소", color: "#e11d48", bg: "#fff1f2", note: "임대 거래 신고가 이전 3개월보다 크게 줄었습니다. 만기 물건은 새 세입자를 구하는 데 시간이 더 걸릴 수 있습니다." };
+  if (changePct < -5)   return { label: "거래량 감소", color: "#d97706", bg: "#fffbeb", note: "임대 거래 신고가 이전 3개월보다 줄었습니다." };
+  if (changePct <= 5)   return { label: "비슷",       color: "#0284c7", bg: "#f0f9ff", note: "임대 거래량이 이전 3개월과 비슷합니다." };
+  return { label: "거래량 증가", color: "#0fa573", bg: "#f0fdf4", note: "임대 거래 신고가 이전 3개월보다 늘었습니다." };
 }
 
 export default function VacancyRiskPage() {
-  return <PlanGate feature="vacancyLoss"><VacancyRiskContent /></PlanGate>;
+  return <PlanGate feature="vacancyLoss" page="vacancyRisk"><VacancyRiskContent /></PlanGate>;
 }
 
 function VacancyRiskContent() {
-  const [region, setRegion] = useState("서울 강남구");
+  const { tenants = [] } = useApp();
+  // 내 물건 주소에서 인식되는 첫 지역 — 물건 목록은 비동기로 늦게 도착하므로, 직접 고르기 전에는 감지된 지역을 그대로 따른다 (시세 트래커와 같은 방식)
+  const myRegion = useMemo(() => {
+    for (const t of tenants) {
+      const r = findRegionFromAddr(t.addr || "");
+      if (r && LAWD_MAP[r]) return r;
+    }
+    return null;
+  }, [tenants]);
+  const [regionSel, setRegion] = useState(null);
+  const region = regionSel || myRegion || "서울 강남구";
+  // 선택한 지역에 있는 내 물건 중 6개월 안에 만료되는 가장 빠른 계약 1건 (다른 지역 물건은 이 화면의 거래량과 무관하므로 제외)
+  const expiring = useMemo(() => {
+    const list = tenants
+      .filter(t => t.status !== "공실" && t.pType === "주거" && t.end_date && findRegionFromAddr(t.addr || "") === region)
+      .map(t => ({ t, dl: daysLeft(t.end_date) }))
+      .filter(x => x.dl > 0 && x.dl <= 183)
+      .sort((a, b) => a.dl - b.dl);
+    return list[0] || null;
+  }, [tenants, region]);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -83,7 +100,8 @@ function VacancyRiskContent() {
       const jeonseRatio = (totalJeonse / totalTx * 100).toFixed(1);
       const peak = monthlyData.reduce((a, b) => (b.total > a.total ? b : a));
 
-      setData({ region, monthlyData, demand: demandLabel(changePct), recent3avg: Math.round(recent3avg), prev3avg: Math.round(prev3avg), changePct, jeonseRatio, totalTx, peak });
+      const range = (arr) => arr.length ? `${arr[0].label}~${arr[arr.length - 1].label}` : "";
+      setData({ region, monthlyData, recentRange: range(monthlyData.slice(-3)), prevRange: range(monthlyData.slice(-6, -3)), demand: demandLabel(changePct), recent3avg: Math.round(recent3avg), prev3avg: Math.round(prev3avg), changePct, jeonseRatio, totalTx, peak });
     } catch (e) {
       setError("국토부 실거래 조회 오류: " + (e?.message || "알 수 없는 오류"));
     }
@@ -93,7 +111,7 @@ function VacancyRiskContent() {
   return (
     <div style={{ padding: "28px 28px 80px", maxWidth: 960, margin: "0 auto", fontFamily: "'Pretendard','DM Sans',sans-serif" }}>
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>📉 임대 수요 추이</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>임대 수요 추이</h1>
         <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>국토부 아파트 전월세 실거래 신고 건수 · 최근 12개월 (당월 제외)</p>
       </div>
 
@@ -104,13 +122,20 @@ function VacancyRiskContent() {
         <button onClick={analyze} disabled={loading} className="btn btn-fill">
           {loading ? "조회 중..." : "수요 추이 조회"}
         </button>
+        {!regionSel && myRegion && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>내 물건 주소 기준으로 {myRegion}를 선택했습니다</span>}
       </div>
+
+      {expiring && (
+        <div style={{ padding: "10px 14px", borderRadius: 10, background: "var(--surface2)", border: "1px solid var(--border)", color: "var(--text)", fontSize: 13, marginBottom: 16, lineHeight: 1.6 }}>
+          <strong>{expiring.t.name || (expiring.t.addr || "").slice(0, 14)}</strong> 계약이 {expiring.dl < 30 ? `${expiring.dl}일` : `약 ${Math.round(expiring.dl / 30)}개월`} 뒤({expiring.t.end_date}) 만료됩니다 — {data ? "아래 거래량 추이를 참고하세요." : `${region} 거래량 추이를 조회해 보세요.`}
+        </div>
+      )}
 
       {error && <div style={{ padding: "12px 16px", borderRadius: 10, background: "#fff1f2", border: "1px solid #fecdd3", color: "#e11d48", fontSize: 13, marginBottom: 16 }}>{error}</div>}
 
       {data && (<>
         <div style={{ background: "rgba(26,39,68,0.04)", border: "1px solid rgba(26,39,68,0.12)", borderRadius: 12, padding: "12px 16px", marginBottom: 20, fontSize: 11, color: "var(--text-muted)", lineHeight: 1.7 }}>
-          📌 <strong>공실률이 아닙니다.</strong> 주택 공실률은 구 단위 공식 통계가 없어, 임대 거래 신고 건수의 증감을 수요 흐름의 참고 지표로 보여드립니다.
+          <strong>공실률이 아닙니다.</strong> 주택 공실률은 구 단위 공식 통계가 없어, 임대 거래 신고 건수의 증감을 수요 흐름의 참고 지표로 보여드립니다.
           신고 지연으로 최근 달은 이후 늘어날 수 있습니다. 출처: 국토교통부 실거래가 공개시스템 — {data.region} 아파트 전월세 {data.totalTx.toLocaleString()}건.
         </div>
 
@@ -118,9 +143,10 @@ function VacancyRiskContent() {
           <div style={{ background: data.demand.bg, border: `2px solid ${data.demand.color}40`, borderRadius: 16, padding: 24, textAlign: "center" }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: data.demand.color, marginBottom: 8 }}>최근 3개월 임대 거래량</div>
             <div className="num" style={{ fontSize: 44, fontWeight: 900, color: data.demand.color, lineHeight: 1 }}>{data.changePct >= 0 ? "+" : ""}{data.changePct}%</div>
-            <div style={{ fontSize: 11, color: data.demand.color, opacity: 0.8, marginTop: 6 }}>이전 3개월 대비</div>
+            <div style={{ fontSize: 11, color: data.demand.color, opacity: 0.8, marginTop: 6 }}>이전 3개월 대비 · {data.recentRange} vs {data.prevRange}</div>
             <div style={{ marginTop: 12, padding: "6px 16px", borderRadius: 20, background: data.demand.color, color: "#fff", fontSize: 13, fontWeight: 800, display: "inline-block" }}>{data.demand.label}</div>
             <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 12, lineHeight: 1.6 }}>{data.demand.note}</p>
+            <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.6 }}>신고 지연으로 최근 달은 이후에 늘어날 수 있고, 이사철 같은 계절 요인도 섞여 있습니다. 증감률은 참고용으로만 보세요.</p>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -165,7 +191,6 @@ function VacancyRiskContent() {
 
       {!data && !loading && !error && (
         <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-muted)" }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}>📉</div>
           <p style={{ fontSize: 14, fontWeight: 600 }}>지역을 선택하고 임대 수요 추이를 조회하세요</p>
           <p style={{ fontSize: 12, marginTop: 4 }}>국토부 실거래 신고 건수 기준</p>
         </div>

@@ -1,6 +1,8 @@
 "use client";
-import { useState, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useRef, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { BarChart3, Printer } from "lucide-react";
 import { useApp } from "../../../../context/AppContext";
 import { supabase } from "../../../../lib/supabase";
 import { PLANS, PAID_PLAN_ID } from "../../../../lib/constants";
@@ -12,7 +14,30 @@ const C = {
   muted: "#8a8a9a", faint: "#f8f7f4",
 };
 
-const TYPE_ICONS = { 주거: "🏠", 상가: "🏪", 오피스텔: "🏢", 토지: "🌳" };
+const PROP_TYPES = ["주거", "상가", "오피스텔", "토지"];
+
+// 등록한 물건(세입자 id · "t_id") 또는 공실("v_id")을 폼 값으로. 공실 관리에서 ?prefill= 로 넘어올 때도 같은 키를 쓴다 — 주소·금액을 URL 에 싣지 않기 위해 id 만 받는다
+function formOf(key, tenants, vacancies) {
+  const k = String(key || "").replace(/^t_/, "");
+  if (!k) return null;
+  const typeOf = (pType, sub) => (sub === "오피스텔" ? "오피스텔" : PROP_TYPES.includes(pType) ? pType : "주거");
+  if (k.startsWith("v_")) {
+    const v = (vacancies || []).find((x) => "v_" + x.id === k);
+    if (!v) return null;
+    return { addr: v.addr || v.address || "", type: typeOf(v.p_type || v.pType, v.sub_type || v.sub), area: "", rent: Number(v.expected_rent) > 0 ? String(v.expected_rent) : "", dep: Number(v.deposit) > 0 ? String(v.deposit) : "" };
+  }
+  const t = (tenants || []).find((x) => String(x.id) === k);
+  if (!t) return null;
+  return { addr: t.addr || "", type: typeOf(t.pType, t.sub), area: t.area_pyeong ? String(t.area_pyeong) : "", rent: Number(t.rent) > 0 ? String(t.rent) : "", dep: t.dep != null ? String(t.dep) : "" };
+}
+
+// 물건(주소+유형)별 마지막 분석 결과를 이 브라우저에 보관 — 계정별 키, 최근 10건. 로그인 정보가 없으면 보관하지 않는다
+const HISTORY_MAX = 10;
+const historyKey = (uid) => `ownly_ai_pricing_history_${uid}`;
+function readHistory(uid) {
+  if (!uid || typeof window === "undefined") return [];
+  try { const a = JSON.parse(localStorage.getItem(historyKey(uid)) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
+}
 
 function AddressInput({ value, onChange, onSelect, error }) {
   const [suggestions, setSuggestions] = useState([]);
@@ -92,44 +117,65 @@ function AddressInput({ value, onChange, onSelect, error }) {
   );
 }
 
-export default function AIReportPage() {
+function AIReportContent() {
   const router = useRouter();
-  const { tenants, checkAiUsage, refreshAiUsage, userPlan, paidPlan } = useApp();
+  const params = useSearchParams();
+  const { tenants, vacancies, user, checkAiUsage, refreshAiUsage, userPlan } = useApp();
   // ✅ 'location' (AI 입지 분석) 탭 제거 — 실데이터 미연동으로 정확도 낮아 비활성화
   // 적정 임대료 분석(MOLIT 실거래 기반)만 운영
-  const propTypes = ["주거", "상가", "오피스텔", "토지"];
+  const propTypes = PROP_TYPES;
+
+  // 진입 시 1회: 공실 관리에서 넘어온 물건(?prefill=)으로 폼을 채우고, 저장해 둔 이전 분석(그 물건 것, 없으면 가장 최근 것)을 다시 보여준다
+  const [init] = useState(() => {
+    const form = formOf(params?.get("prefill"), tenants, vacancies);
+    const saved = readHistory(user?.id);
+    const last = form ? saved.find((h) => h.address === form.addr.trim() && h.propertyType === form.type) : saved[0];
+    return { form, saved, last: last || null };
+  });
+  const [history, setHistory] = useState(init.saved);
 
   // 프라이싱 탭 전용 state
-  const [pInputAddr, setPInputAddr] = useState("");
-  const [pPropType, setPPropType] = useState("주거");
-  const [pArea, setPArea] = useState("");
-  const [pRent, setPRent] = useState("");
-  const [pDep, setPDep]   = useState("");
+  const [pInputAddr, setPInputAddr] = useState(init.form?.addr || "");
+  const [pPropType, setPPropType] = useState(init.form?.type || "주거");
+  const [pArea, setPArea] = useState(init.form?.area || "");
+  const [pRent, setPRent] = useState(init.form?.rent || "");
+  const [pDep, setPDep]   = useState(init.form?.dep || "");
   const [pLoading, setPLoading]       = useState(false);
   const [pLoadingStep, setPLoadingStep] = useState(0); // 0=지역조회 1=실거래 2=AI분석
-  const [pResult, setPResult]           = useState(null);
+  const [pResult, setPResult]           = useState(init.last);
+  const [pRestored, setPRestored]       = useState(!!init.last); // 화면의 결과가 방금 분석한 것이 아니라 저장본인지
   const [pError, setPError]             = useState("");
 
   // 등록한 물건을 고르면 주소·유형·면적·월세·보증금을 한 번에 채운다
   const fillFrom = (id) => {
-    const t = tenants.find((x) => String(x.id) === id);
-    if (!t) return;
-    setPInputAddr(t.addr || "");
-    setPPropType(t.sub === "오피스텔" ? "오피스텔" : propTypes.includes(t.pType) ? t.pType : "주거");
-    setPArea(t.area_pyeong ? String(t.area_pyeong) : "");
-    setPRent(Number(t.rent) > 0 ? String(t.rent) : "");
-    setPDep(t.dep != null ? String(t.dep) : "");
+    const f = formOf(id, tenants, vacancies);
+    if (!f) return;
+    setPInputAddr(f.addr);
+    setPPropType(f.type);
+    setPArea(f.area);
+    setPRent(f.rent);
+    setPDep(f.dep);
     setPError("");
   };
+  const openSaved = (i) => {
+    const h = history[Number(i)];
+    if (!h) return;
+    setPResult(h); setPRestored(true); setPError("");
+  };
   const areaNeeded = pPropType === "상가" || pPropType === "토지";
+  // 현재 한도가 이미 플러스 한도(유료·체험)면 플러스를 권하지 않는다 — 플랜 id 가 아니라 실제 한도로 판단
+  const plusLimit = PLANS[PAID_PLAN_ID].limits.aiPricing;
+  const usageNow = checkAiUsage("aiPricing");
+  const canUpsell = usageNow.limit < plusLimit;
 
   const generatePricing = async () => {
     if (!pInputAddr.trim()) { setPError("주소를 입력해주세요."); return; }
     if (areaNeeded && !(Number(pArea) > 0)) { setPError(`${pPropType}는 면적(평)을 입력해야 계산할 수 있습니다.`); return; }
     const usage = checkAiUsage("aiPricing");
     if (!usage.allowed) {
-      setPError(paidPlan !== PAID_PLAN_ID
-        ? `이번 달 AI 임대료 분석 ${usage.limit}회를 모두 사용했습니다. 플러스 구독 시 월 ${PLANS[PAID_PLAN_ID].limits.aiPricing}회로 늘어납니다.`
+      // 무료 한도라면 플러스 안내는 오류 문구 아래 결제 링크로 보여준다
+      setPError(usage.limit < plusLimit
+        ? `이번 달 AI 임대료 분석 ${usage.limit}회를 모두 사용했습니다.`
         : `이번 달 AI 임대료 분석 ${usage.limit}회를 모두 사용했습니다. 다음 달 1일에 초기화됩니다.`);
       return;
     }
@@ -164,7 +210,15 @@ export default function AIReportPage() {
       const data = await res.json().catch(() => ({ error: `서버 오류 (${res.status})` }));
       if (!res.ok || data.error) throw new Error(data.error || `서버 오류 (${res.status})`);
       setPLoadingStep(2);
-      setPResult(data);
+      // 입력한 면적·월세·보증금을 결과와 함께 둔다 (입력 면적 기준 표시 · 저장본 다시 보기)
+      const entry = { ...data, input: { area: pArea, rent: pRent, dep: pDep } };
+      delete entry.debug;
+      setPResult(entry); setPRestored(false);
+      if (user?.id) {
+        const next = [entry, ...readHistory(user.id).filter((h) => !(h.address === entry.address && h.propertyType === entry.propertyType))].slice(0, HISTORY_MAX);
+        try { localStorage.setItem(historyKey(user.id), JSON.stringify(next)); } catch {}
+        setHistory(next);
+      }
       await refreshAiUsage();
     } catch (e) {
       setPError(e.message || "분석 중 오류가 발생했습니다.");
@@ -178,16 +232,16 @@ export default function AIReportPage() {
       <div className="no-print">
         <button onClick={() => router.back()} style={{ background: "none", border: "none", color: C.muted, fontSize: 13, fontWeight: 600, cursor: "pointer", marginBottom: 14, padding: 0 }}>← 뒤로가기</button>
         <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20 }}>
-          <div style={{ width: 48, height: 48, borderRadius: 14, background: "linear-gradient(135deg,#1a2744,#5b4fcf)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>🤖</div>
+          <div style={{ width: 48, height: 48, borderRadius: 14, background: "var(--accent-light)", border: "1px solid var(--accent-border)", color: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><BarChart3 size={24} strokeWidth={2} /></div>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
               <h1 style={{ fontSize: 22, fontWeight: 900, color: C.navy, letterSpacing: "-.4px" }}>AI 적정 임대료 분석</h1>
               <span style={{ fontSize: 10, fontWeight: 800, color: C.purple, background: "rgba(91,79,207,0.1)", padding: "3px 8px", borderRadius: 6 }}>플러스</span>
             </div>
             <p style={{ fontSize: 13, color: C.muted }}>국토부 실거래 데이터 기반으로 적정 임대료 범위와 시장 포지션을 AI가 분석합니다</p>
-            {(() => { const u = checkAiUsage("aiPricing"); return isFinite(u.limit) ? (
+            {(() => { const u = usageNow; return isFinite(u.limit) ? (
               <p style={{ fontSize: 12, color: u.allowed ? C.muted : C.rose, marginTop: 4 }}>
-                이번 달 <b style={{ color: u.allowed ? C.navy : C.rose }}>{u.used}/{u.limit}회</b> 사용{paidPlan !== PAID_PLAN_ID && ` · 플러스는 월 ${PLANS[PAID_PLAN_ID].limits.aiPricing}회`}
+                이번 달 <b style={{ color: u.allowed ? C.navy : C.rose }}>{u.used}/{u.limit}회</b> 사용{canUpsell && ` · 플러스는 월 ${plusLimit}회`}
               </p>
             ) : null; })()}
           </div>
@@ -201,7 +255,7 @@ export default function AIReportPage() {
                 <button key={t} onClick={() => setPPropType(t)}
                   style={{ flex: 1, padding: "10px 0", borderRadius: 10, border: `1.5px solid ${pPropType === t ? C.emerald : C.border}`, background: pPropType === t ? C.emerald : C.surface, color: pPropType === t ? "#fff" : C.muted, fontSize: 13, fontWeight: 700, cursor: "pointer", transition: "all .15s", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, position: "relative" }}>
                   <div style={{ display:"flex", alignItems:"center", gap:4 }}>
-                    <span>{TYPE_ICONS[t]}</span> {t}
+                    {t}
                   </div>
                   <span style={{ fontSize:8, fontWeight:600, opacity:0.7 }}>
                     {["주거","오피스텔"].includes(t) ? "전월세 실거래" : "매매가 역산"}
@@ -209,11 +263,19 @@ export default function AIReportPage() {
                 </button>
               ))}
             </div>
-            {tenants.length > 0 && (
+            {(tenants.length > 0 || vacancies.length > 0) && (
               <select value="" onChange={(e) => fillFrom(e.target.value)} aria-label="내 물건에서 불러오기"
                 style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: `1px solid ${C.border}`, fontSize: 13, color: C.navy, background: C.surface, marginBottom: 10, fontFamily: "inherit" }}>
                 <option value="">내 물건에서 불러오기</option>
                 {tenants.map((t) => <option key={t.id} value={t.id}>{t.addr}{t.name ? ` · ${t.name}` : ""}</option>)}
+                {vacancies.map((v) => <option key={"v_" + v.id} value={"v_" + v.id}>{v.addr || v.address} · 공실</option>)}
+              </select>
+            )}
+            {history.length > 0 && (
+              <select value="" onChange={(e) => openSaved(e.target.value)} aria-label="이전 분석 결과 다시 보기"
+                style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: `1px solid ${C.border}`, fontSize: 13, color: C.navy, background: C.surface, marginBottom: 10, fontFamily: "inherit" }}>
+                <option value="">이전 분석 결과 다시 보기 (물건별 마지막 결과 {history.length}건 · 이 브라우저에 저장)</option>
+                {history.map((h, i) => <option key={i} value={i}>{h.address} · {h.propertyType} · {h.analysisDate}</option>)}
               </select>
             )}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, marginBottom: 10 }}>
@@ -237,6 +299,11 @@ export default function AIReportPage() {
               </button>
             </div>
             {pError && <p style={{ fontSize: 12, color: C.rose, marginTop: 8, fontWeight: 600 }}>⚠️ {pError}</p>}
+            {pError && !usageNow.allowed && canUpsell && (
+              <Link href="/dashboard/checkout/plus?from=ai_limit&next=/dashboard/premium/ai-report" style={{ display: "inline-block", fontSize: 12, fontWeight: 700, color: "var(--accent)", marginTop: 6, textDecoration: "underline" }}>
+                플러스 구독 시 월 {plusLimit}회로 늘어납니다 →
+              </Link>
+            )}
             <p style={{ fontSize: 11, color: C.muted, marginTop: 10 }}>💡 주소를 입력하면 해당 지역의 적정 임대료 범위와 시장 포지션을 AI가 분석합니다.</p>
           </div>
       </div>
@@ -309,28 +376,40 @@ export default function AIReportPage() {
         const trendColor = pResult.priceTrend === "상승" ? C.emerald : pResult.priceTrend === "하락" ? C.rose : C.amber;
         const vacColor   = pResult.vacancyRisk === "낮음" ? C.emerald : pResult.vacancyRisk === "높음" ? C.rose : C.amber;
         const score = pResult.marketPositionScore || 0;
-        const TYPE_ICONS = { 주거:"🏠", 상가:"🏪", 오피스텔:"🏢", 토지:"🌳" };
+        const ms = pResult.marketStats; // 서버가 계산한 실거래 통계 (median·p25·p75·count·similarArea·isEstimatedFromSales)
+        const myPy = Number(pResult.input?.area) || 0; // 분석할 때 입력한 면적(평)
+        // 서버의 중위값·25~75% 구간이 입력 면적 기준인지 — 매매 역산은 항상 입력 면적으로 계산하고, 전월세는 비슷한 면적(±30%) 표본일 때만
+        const areaBased = !!ms && myPy > 0 && ms.median > 0 && !!(ms.isEstimatedFromSales || ms.similarArea);
+        const hasQ = !!ms && ms.median > 0 && ms.p25 > 0 && ms.p75 > 0;
 
         return (
-          <div>
-            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16 }}>
+          <div id="ai-report-print">
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16, gap:10, flexWrap:"wrap" }}>
               <div>
                 <p style={{ fontSize:11, fontWeight:800, color:C.muted, letterSpacing:"1.5px", textTransform:"uppercase" }}>OWNLY AI 적정 임대료 분석 리포트</p>
                 <p style={{ fontSize:13, color:C.muted }}>{pResult.address} · {pResult.analysisDate}</p>
               </div>
-              <button onClick={() => { setPResult(null); setPInputAddr(""); }}
-                style={{ padding:"9px 18px", borderRadius:10, background:"transparent", border:`1px solid ${C.border}`, color:C.muted, fontSize:13, fontWeight:600, cursor:"pointer" }}>
-                다시 분석
-              </button>
+              <div className="no-print" style={{ display:"flex", gap:8 }}>
+                <button onClick={() => window.print()} className="btn btn-ghost btn-sm"><Printer size={14} /> 인쇄 / PDF 저장</button>
+                <button onClick={() => { setPResult(null); setPInputAddr(""); }}
+                  style={{ padding:"9px 18px", borderRadius:10, background:"transparent", border:`1px solid ${C.border}`, color:C.muted, fontSize:13, fontWeight:600, cursor:"pointer" }}>
+                  다시 분석
+                </button>
+              </div>
             </div>
+            {pRestored && (
+              <p className="no-print" style={{ fontSize:12, color:C.muted, background:C.faint, border:`1px solid ${C.border}`, borderRadius:12, padding:"10px 14px", marginBottom:12, lineHeight:1.7 }}>
+                {pResult.analysisDate}에 분석해 이 브라우저에 저장해 둔 결과입니다. 이후 실거래가 달라졌을 수 있으니 최신 값은 &ldquo;분석하기&rdquo;로 다시 확인해 주세요.
+              </p>
+            )}
 
             {/* ① 핵심 요약 헤더 */}
-            <div style={{ background:`linear-gradient(135deg,${C.navy},#2d4270)`, borderRadius:20, padding:"24px 28px", marginBottom:14, color:"#fff" }}>
+            <div style={{ background:C.navy, borderRadius:20, padding:"24px 28px", marginBottom:14, color:"#fff" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:20 }}>
                 <div>
                   <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6, flexWrap:"wrap" }}>
                     <span style={{ fontSize:10, fontWeight:800, letterSpacing:"2px", color:"rgba(255,255,255,0.4)" }}>
-                      {TYPE_ICONS[pResult.propertyType]} {pResult.propertyType} · AI 임대료 분석
+                      {pResult.propertyType} · AI 임대료 분석
                     </span>
                     {(() => {
                       const s = pResult.rawStats;
@@ -375,7 +454,7 @@ export default function AIReportPage() {
                 return (
                   <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:14 }}>
                     {/* 평당 월세 — 핵심 */}
-                    <div style={{ background:"rgba(255,255,255,0.1)", borderRadius:14, padding:"18px 16px", borderLeft:"3px solid #a78bfa" }}>
+                    <div style={{ background:"rgba(255,255,255,0.1)", borderRadius:14, padding:"18px 16px" }}>
                       <p style={{ fontSize:10, color:"rgba(255,255,255,0.5)", marginBottom:6, letterSpacing:"1px" }}>평당 월세</p>
                       <p style={{ fontSize:22, fontWeight:900, color:perPy ? "#c4b5fd" : "rgba(255,255,255,0.3)", lineHeight:1.1 }}>
                         {perPy ? `${perPy}만원` : "-"}
@@ -397,10 +476,11 @@ export default function AIReportPage() {
                       <p style={{ fontSize:10, color:"rgba(255,255,255,0.5)", marginBottom:8, letterSpacing:"1px" }}>면적별 예상 월세</p>
                       {perPy ? (
                         <div style={{ display:"flex", flexDirection:"column", gap:5 }}>
-                          {[10,20,30].map(py => (
+                          {/* 입력한 면적을 맨 위에 — 서버 통계가 그 면적 기준이면 중위값, 아니면 평당 평균 × 면적 */}
+                          {[...(myPy ? [myPy] : []), ...[10,20,30].filter(py => py !== myPy)].slice(0,3).map(py => (
                             <div key={py} style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-                              <span style={{ fontSize:10, color:"rgba(255,255,255,0.45)", fontWeight:600 }}>{py}평 ({Math.round(py*3.3)}㎡)</span>
-                              <span style={{ fontSize:12, fontWeight:800, color:"rgba(255,255,255,0.9)" }}>{Math.round(perPy*py).toLocaleString()}만원</span>
+                              <span style={{ fontSize:10, color: py === myPy ? "#fff" : "rgba(255,255,255,0.45)", fontWeight: py === myPy ? 800 : 600 }}>{py}평 {py === myPy ? "(입력 면적)" : `(${Math.round(py*3.3)}㎡)`}</span>
+                              <span style={{ fontSize:12, fontWeight:800, color:"rgba(255,255,255,0.9)" }}>{(py === myPy && areaBased ? ms.median : Math.round(perPy*py)).toLocaleString()}만원</span>
                             </div>
                           ))}
                         </div>
@@ -416,11 +496,16 @@ export default function AIReportPage() {
             {/* ② 시세 구간 */}
             {pResult.rentRange && (
               <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, padding:"18px 22px", marginBottom:14 }}>
-                <p style={{ fontSize:12, fontWeight:800, color:C.navy, letterSpacing:"1px", marginBottom:14 }}>📊 시세 구간 분석</p>
+                <p style={{ fontSize:12, fontWeight:800, color:C.navy, letterSpacing:"1px", marginBottom:4 }}>시세 구간 분석</p>
+                <p style={{ fontSize:11, color:C.muted, marginBottom:14 }}>
+                  {!ms ? "실거래 표본이 없어 AI가 추정한 범위입니다"
+                    : ms.isEstimatedFromSales ? `평당 매매가 표본 ${ms.count}건의 25%~75% 구간을 ${myPy ? `${myPy}평` : "입력 면적"}·수익률로 역산한 범위입니다`
+                    : `국토부 전월세 실거래 ${ms.count}건${ms.similarArea ? ` (${myPy ? `${myPy}평과 ` : ""}비슷한 면적 ±30%)` : " (면적 구분 없는 전체 표본)"}의 25%~75% 구간입니다`}
+                </p>
                 <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:12 }}>
                   {[
-                    { label:"월세 하한", desc:`${Number(pResult.rentRange?.min || 0).toLocaleString()}만원/월`, color:C.emerald, bg:"rgba(15,165,115,0.06)", border:"rgba(15,165,115,0.2)" },
-                    { label:"월세 상한", desc:`${Number(pResult.rentRange?.max || 0).toLocaleString()}만원/월`, color:C.rose,   bg:"rgba(232,68,90,0.06)",   border:"rgba(232,68,90,0.2)" },
+                    { label: ms ? "월세 25% 지점" : "월세 하한", desc:`${Number(pResult.rentRange?.min || 0).toLocaleString()}만원/월`, color:C.emerald, bg:"rgba(15,165,115,0.06)", border:"rgba(15,165,115,0.2)" },
+                    { label: ms ? "월세 75% 지점" : "월세 상한", desc:`${Number(pResult.rentRange?.max || 0).toLocaleString()}만원/월`, color:C.rose,   bg:"rgba(232,68,90,0.06)",   border:"rgba(232,68,90,0.2)" },
                     { label:"보증금 범위", desc: pResult.depositRange ? `${Number(pResult.depositRange.min || 0).toLocaleString()}~${Number(pResult.depositRange.max || 0).toLocaleString()}만원` : "—", color:C.amber,   bg:"rgba(232,150,10,0.06)",  border:"rgba(232,150,10,0.2)" },
                   ].map(r=>(
                     <div key={r.label} style={{ background:r.bg, border:`1px solid ${r.border}`, borderRadius:12, padding:"14px 16px" }}>
@@ -449,13 +534,22 @@ export default function AIReportPage() {
               const avgArea = pResult.avgAreaPy || pResult.rawStats?.avgAreaPy || 20;
               const depPerPy = avgDep && avgArea ? Math.round(avgDep/avgArea) : null;
 
-              const SCENARIOS = [5,10,15,20,25,30,40,50];
+              // 입력한 면적을 표 맨 위에 둔다. 범위는 서버 실거래 표본의 25%~75% 구간(중위값 대비 비율)을 쓰고, 표본이 없을 때만 ±25% 단순 범위
+              const SCENARIOS = [...(myPy ? [myPy] : []), ...[5,10,15,20,25,30,40,50].filter(py => py !== myPy)];
+              const lowR = hasQ ? ms.p25 / ms.median : 0.75;
+              const highR = hasQ ? ms.p75 / ms.median : 1.25;
+              const pct = (r) => Math.round(r * 100);
+              const bandNote = !hasQ ? "실거래 표본이 없어 범위는 예상 월세의 ±25%를 단순 적용한 값입니다 (통계 근거 없음)"
+                : ms.isEstimatedFromSales ? `범위는 평당 매매가 표본 ${ms.count}건의 25%~75% 구간을 각 면적에 곱해 역산한 값입니다`
+                : ms.similarArea ? `범위는 ${myPy ? `${myPy}평과 ` : ""}비슷한 면적(±30%) 실거래 ${ms.count}건의 25%~75% 구간이며, 다른 면적 행에는 같은 비율(중위값의 ${pct(lowR)}%~${pct(highR)}%)을 적용했습니다`
+                : `범위는 면적 구분 없는 실거래 ${ms.count}건의 25%~75% 구간 비율(중위값의 ${pct(lowR)}%~${pct(highR)}%)을 적용한 값이라 면적 차이에 따른 편차가 섞여 있습니다`;
               return (
                 <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, overflow:"hidden", marginBottom:14 }}>
                   <div style={{ padding:"12px 20px", background:C.faint, borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                     <div>
-                      <p style={{ fontSize:12, fontWeight:800, color:C.navy }}>📐 면적별 임대료 시나리오</p>
+                      <p style={{ fontSize:12, fontWeight:800, color:C.navy }}>면적별 임대료 시나리오</p>
                       <p style={{ fontSize:11, color:C.muted, marginTop:2 }}>평당 {perPy}만원 기준 자동 계산 — 컨디션·층수·건축연도에 따라 ±20~30% 차이 가능</p>
+                      <p style={{ fontSize:11, color:C.muted, marginTop:2 }}>{bandNote}{myPy ? "" : " · 면적을 입력하고 분석하면 그 면적의 예상 월세를 맨 위에 보여드립니다"}</p>
                     </div>
                     <span style={{ fontSize:10, fontWeight:700, color:"#a78bfa", background:"rgba(167,139,250,0.1)", padding:"3px 10px", borderRadius:20 }}>평당 {perPy}만원/월</span>
                   </div>
@@ -463,7 +557,7 @@ export default function AIReportPage() {
                     <table style={{ width:"100%", borderCollapse:"collapse" }}>
                       <thead>
                         <tr style={{ background:C.faint }}>
-                          {["면적", "예상 월세", "± 범위 (±25%)", "예상 보증금", "연간 임대료"].map(h => (
+                          {["면적", "예상 월세", hasQ ? "실거래 25~75% 구간" : "±25% 단순 범위", "예상 보증금", "연간 임대료"].map(h => (
                             <th key={h} style={{ padding:"8px 16px", fontSize:10, fontWeight:800, color:C.muted, letterSpacing:".5px", textAlign: h==="면적" ? "left" : "right", borderBottom:`1px solid ${C.border}`, whiteSpace:"nowrap" }}>{h}</th>
                           ))}
                         </tr>
@@ -471,16 +565,18 @@ export default function AIReportPage() {
                       <tbody>
                         {SCENARIOS.map((py, i) => {
                           const sqm      = Math.round(py * 3.3);
-                          const rent     = Math.round(perPy * py);
-                          const rentLow  = Math.round(rent * 0.75);
-                          const rentHigh = Math.round(rent * 1.25);
+                          const isMine   = py === myPy;
+                          const rent     = isMine && areaBased ? ms.median : Math.round(perPy * py); // 입력 면적은 서버 중위값(그 면적 기준일 때)
+                          const rentLow  = Math.round(rent * lowR);
+                          const rentHigh = Math.round(rent * highR);
                           const dep      = depPerPy ? Math.round(depPerPy * py) : null;
                           const annual   = rent * 12;
                           const isAvg    = avgArea && Math.abs(py - avgArea) < 3;
                           return (
-                            <tr key={py} style={{ background: isAvg ? "rgba(167,139,250,0.05)" : "transparent", borderBottom: i < SCENARIOS.length-1 ? `1px solid ${C.border}` : "none" }}>
-                              <td style={{ padding:"10px 16px", fontSize:13, fontWeight: isAvg ? 800 : 500, color:C.navy, whiteSpace:"nowrap" }}>
+                            <tr key={py} style={{ background: isMine ? "var(--accent-light)" : isAvg ? "rgba(167,139,250,0.05)" : "transparent", borderBottom: i < SCENARIOS.length-1 ? `1px solid ${C.border}` : "none" }}>
+                              <td style={{ padding:"10px 16px", fontSize:13, fontWeight: isMine || isAvg ? 800 : 500, color:C.navy, whiteSpace:"nowrap" }}>
                                 {py}평 <span style={{ fontSize:11, color:C.muted, fontWeight:400 }}>({sqm}㎡)</span>
+                                {isMine && <span style={{ fontSize:9, fontWeight:800, color:"var(--accent)", background:"var(--surface)", border:"1px solid var(--accent-border)", padding:"1px 6px", borderRadius:10, marginLeft:6 }}>입력 면적{areaBased ? " · 실거래 중위값" : ""}</span>}
                                 {isAvg && <span style={{ fontSize:9, fontWeight:800, color:"#7c3aed", background:"rgba(124,58,237,0.1)", padding:"1px 6px", borderRadius:10, marginLeft:6 }}>평균</span>}
                               </td>
                               <td style={{ padding:"10px 16px", fontSize:14, fontWeight:800, color:"#7c3aed", textAlign:"right" }}>{rent.toLocaleString()}만원</td>
@@ -501,7 +597,7 @@ export default function AIReportPage() {
             {pResult.comparables?.length > 0 && (
               <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, overflow:"hidden", marginBottom:14 }}>
                 <div style={{ padding:"12px 20px", background:C.faint, borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-                  <p style={{ fontSize:12, fontWeight:800, color:C.navy }}>🏘️ 인근 유사 물건 비교</p>
+                  <p style={{ fontSize:12, fontWeight:800, color:C.navy }}>인근 유사 물건 비교</p>
                   <p style={{ fontSize:11, color:C.muted }}>{pResult.marketStats?.isEstimatedFromSales ? "국토부 매매 실거래 표본 · 월세는 수익률 역산값" : "국토부 실거래 표본"}</p>
                 </div>
                 {/* 테이블 헤더 */}
@@ -555,11 +651,11 @@ export default function AIReportPage() {
             )}
             <div style={{ display: pResult.engine ? "grid" : "none", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:14 }}>
               <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, padding:18 }}>
-                <p style={{ fontSize:12, fontWeight:800, color:C.navy, marginBottom:10 }}>🎯 임대 전략 제안</p>
+                <p style={{ fontSize:12, fontWeight:800, color:C.navy, marginBottom:10 }}>임대 전략 제안</p>
                 <p style={{ fontSize:13, color:"#4a4a6a", lineHeight:1.85 }}>{pResult.strategy}</p>
               </div>
               <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:16, padding:18 }}>
-                <p style={{ fontSize:12, fontWeight:800, color:C.navy, marginBottom:10 }}>💡 시장 정보</p>
+                <p style={{ fontSize:12, fontWeight:800, color:C.navy, marginBottom:10 }}>시장 정보</p>
                 <div style={{ display:"flex", gap:16, marginBottom:10 }}>
                   <div>
                     <p style={{ fontSize:10, color:C.muted, marginBottom:3 }}>가격 추세 (AI 의견)</p>
@@ -572,7 +668,7 @@ export default function AIReportPage() {
                 </div>
                 <p style={{ fontSize:12, color:"#4a4a6a", lineHeight:1.7, marginBottom:8 }}>{pResult.trendReason}</p>
                 <div style={{ background:`${C.emerald}08`, border:`1px solid ${C.emerald}20`, borderRadius:10, padding:"8px 12px" }}>
-                  <p style={{ fontSize:11, fontWeight:700, color:C.emerald, marginBottom:3 }}>🤝 협상 팁</p>
+                  <p style={{ fontSize:11, fontWeight:700, color:C.emerald, marginBottom:3 }}>협상 팁</p>
                   <p style={{ fontSize:12, color:"#4a4a6a" }}>{pResult.negotiationTip}</p>
                 </div>
                 <p style={{ fontSize:11, color:C.muted, marginTop:8 }}>📅 {pResult.bestTiming}</p>
@@ -624,4 +720,9 @@ export default function AIReportPage() {
       })()}
     </div>
   );
+}
+
+// useSearchParams 를 쓰므로 Suspense 로 감싼다 (premium/calculator 와 같은 방식)
+export default function AIReportPage() {
+  return <Suspense fallback={null}><AIReportContent /></Suspense>;
 }
