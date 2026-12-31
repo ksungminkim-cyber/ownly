@@ -140,20 +140,18 @@ function TrialCountdown({ subscription }) {
   const urgent = days <= 3;
 
   return (
-    <div style={{ background: urgent ? "linear-gradient(135deg,#e8960a,#e8445a)" : "linear-gradient(135deg,#5b4fcf,#7c3aed)", color: "#fff", borderRadius: 12, padding: "12px 16px", marginBottom: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", boxShadow: "0 4px 16px rgba(91,79,207,0.2)" }}>
-      <span style={{ fontSize: 22 }}>{urgent ? "⏰" : "🎁"}</span>
+    <div className="surface-card" style={{ padding: "12px 16px", marginBottom: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", ...(urgent ? { border: "1px solid rgba(232,150,10,0.35)", background: "rgba(232,150,10,0.06)" } : {}) }}>
       <div style={{ flex: 1, minWidth: 200 }}>
-        <p style={{ fontSize: 13, fontWeight: 800, marginBottom: 2 }}>
+        <p style={{ fontSize: 13, fontWeight: 800, color: "var(--text)", margin: "0 0 2px" }}>
           {urgent ? `플러스 체험 종료까지 D-${days}` : `플러스 체험 중 · D-${days}`}
         </p>
-        <p style={{ fontSize: 11, opacity: .85, lineHeight: 1.5 }}>
+        <p style={{ fontSize: 11.5, color: "var(--text-muted)", lineHeight: 1.5, margin: 0 }}>
           {urgent
-            ? `체험이 끝나면 무료 플랜으로 전환됩니다. 계속 쓰시려면 월 ${plus.price.toLocaleString()}원으로 구독하세요.`
-            : "플러스 플랜의 모든 기능을 체험 중입니다. 만족스러우면 그대로 구독하세요."}
+            ? `체험이 끝나면 무료 플랜으로 전환됩니다. 지금 결제해도 남은 체험 기간은 그대로 유지됩니다 (월 ${plus.price.toLocaleString()}원).`
+            : "플러스 플랜의 모든 기능을 체험 중입니다. 지금 결제해도 남은 체험 기간은 그대로 유지됩니다."}
         </p>
       </div>
-      <button onClick={() => router.push(`/dashboard/checkout/${PAID_PLAN_ID}`)}
-        style={{ padding: "8px 16px", borderRadius: 9, background: "#fff", color: urgent ? "#e8445a" : "#5b4fcf", fontWeight: 800, fontSize: 12, border: "none", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
+      <button onClick={() => router.push(`/dashboard/checkout/${PAID_PLAN_ID}`)} className="btn btn-accent btn-sm" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
         {urgent ? "지금 구독하기 →" : "플러스 구독 →"}
       </button>
     </div>

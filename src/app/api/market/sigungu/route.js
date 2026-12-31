@@ -127,7 +127,7 @@ export async function POST(req) {
   const ageBuckets = { new: 0, mid: 0, old: 0, veryOld: 0, unknown: 0 };
   validRent.forEach(x => {
     if (!x.buildYear) { ageBuckets.unknown++; return; }
-    const age = 2026 - x.buildYear;
+    const age = new Date().getFullYear() - x.buildYear;
     if (age <= 5)       ageBuckets.new++;
     else if (age <= 15) ageBuckets.mid++;
     else if (age <= 30) ageBuckets.old++;
