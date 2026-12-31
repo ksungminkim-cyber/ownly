@@ -11,6 +11,14 @@ import { PLANS, PAID_PLAN_ID, LEGACY_SIGNUP_BEFORE, LEGACY_FREE_UNTIL, LEGACY_LI
 
 export const GRACE_DAYS = 3;
 
+// 첫 결제의 이용 기간 시작일 — 체험(trial)·해지 예약(cancelled)으로 남은 기간이 있으면 그 종료일부터 한 주기를 센다.
+// 예전엔 오늘부터 세어서, 체험 중에 결제하면 남은 체험 일수가 그대로 사라졌다. 결제 화면(표시)과 approve(저장)가 같은 함수를 쓴다.
+export function firstPeriodBase(sub, now = new Date()) {
+  if (!sub || !["trial", "cancelled"].includes(sub.status) || !sub.current_period_end) return now;
+  const end = new Date(sub.current_period_end);
+  return end > now ? end : now;
+}
+
 export function normalizePlan(plan) {
   return !plan || plan === "free" ? "free" : PAID_PLAN_ID;
 }

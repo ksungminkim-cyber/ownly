@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { MessageCircle, CheckCircle2 } from "lucide-react";
 import PlanGate from "../../../../components/PlanGate";
 import { useApp } from "../../../../context/AppContext";
 import { daysLeft } from "../../../../lib/constants";
@@ -15,9 +16,9 @@ const C = {
 const KAKAO = "#FEE500";
 
 const TAB_ITEMS = [
-  { key: "unpaid",   label: "미납 알림",       icon: "⚠️" },
-  { key: "upcoming", label: "납부일 예정 알림", icon: "🔔" },
-  { key: "expiring", label: "계약 만료 알림",   icon: "📅" },
+  { key: "unpaid",   label: "미납 알림" },
+  { key: "upcoming", label: "납부일 예정 알림" },
+  { key: "expiring", label: "계약 만료 알림" },
 ];
 
 function isOwnerMgt(t) {
@@ -205,7 +206,7 @@ function PreviewModal({ open, onClose, tenant, tab, onSend, isSent, isSending })
               <p style={{ fontSize: 10, fontWeight: 700, color: C.muted, letterSpacing: "1px", marginBottom: 3 }}>알림톡 미리보기</p>
               <p style={{ fontSize: 15, fontWeight: 800, color: "var(--text)" }}>{tenant.name}</p>
             </div>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: `linear-gradient(135deg,${KAKAO},#e6ce00)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>💬</div>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: KAKAO, display: "flex", alignItems: "center", justifyContent: "center" }}><MessageCircle size={18} fill="#3c1e1e" strokeWidth={0} /></div>
           </div>
         </div>
 
@@ -238,7 +239,7 @@ function PreviewModal({ open, onClose, tenant, tab, onSend, isSent, isSending })
             <button onClick={onClose} style={{ flex: 1, padding: "12px", borderRadius: 11, background: "transparent", border: "1px solid var(--border)", color: C.muted, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>닫기</button>
             <button onClick={onSend} disabled={isSent || isSending || !tenant.phone}
               style={{ flex: 2, padding: "12px", borderRadius: 11, border: "none", fontWeight: 800, fontSize: 13, cursor: isSent || !tenant.phone ? "not-allowed" : "pointer", background: isSent ? C.emerald : KAKAO, color: isSent ? "#fff" : "#1a1a1a" }}>
-              {isSent ? "✅ 발송 완료" : isSending ? "발송 중..." : "💬 이대로 발송하기"}
+              {isSent ? "발송 완료" : isSending ? "발송 중..." : "이대로 발송하기"}
             </button>
           </div>
         </div>
@@ -382,7 +383,7 @@ function KakaoAlertContent() {
       </button>
 
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 24 }}>
-        <div style={{ width: 48, height: 48, borderRadius: 14, background: `linear-gradient(135deg,${KAKAO},#e6ce00)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>💬</div>
+        <div style={{ width: 48, height: 48, borderRadius: 14, background: KAKAO, display: "flex", alignItems: "center", justifyContent: "center" }}><MessageCircle size={24} fill="#3c1e1e" strokeWidth={0} /></div>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
             <h1 style={{ fontSize: 22, fontWeight: 900, color: "var(--text)", letterSpacing: "-.4px" }}>카카오 알림 발송</h1>
@@ -396,7 +397,7 @@ function KakaoAlertContent() {
         {TAB_ITEMS.map(tb => (
           <button key={tb.key} onClick={() => setTab(tb.key)}
             style={{ padding: "8px 16px", borderRadius: 20, fontSize: 13, fontWeight: 700, cursor: "pointer", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0, border: `1px solid ${tab === tb.key ? C.navy : "var(--border)"}`, background: tab === tb.key ? C.navy : "transparent", color: tab === tb.key ? "#fff" : C.muted, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>{tb.icon}</span><span>{tb.label}</span>
+            <span>{tb.label}</span>
             {counts[tb.key] > 0 && (
               <span style={{ fontSize: 10, fontWeight: 800, background: tab === tb.key ? "rgba(255,255,255,0.2)" : C.rose + "20", color: tab === tb.key ? "#fff" : C.rose, padding: "1px 6px", borderRadius: 20 }}>{counts[tb.key]}</span>
             )}
@@ -416,13 +417,13 @@ function KakaoAlertContent() {
             <button onClick={bulkSend} disabled={selectedCount === 0 || bulkSending}
               className="btn"
               style={{ background: selectedCount === 0 ? "#e5e7eb" : KAKAO, color: selectedCount === 0 ? "#9ca3af" : "#1a1a1a", cursor: selectedCount === 0 || bulkSending ? "not-allowed" : "pointer" }}>
-              {bulkSending ? "발송 중..." : `💬 선택 ${selectedCount}명에게 일괄 발송`}
+              {bulkSending ? "발송 중..." : `선택 ${selectedCount}명에게 일괄 발송`}
             </button>
           </div>
         )}
         {list.length === 0 ? (
           <div style={{ textAlign: "center", padding: "32px 0" }}>
-            <p style={{ fontSize: 36, marginBottom: 12 }}>{tab === "unpaid" ? "🎉" : "✅"}</p>
+            <CheckCircle2 size={34} strokeWidth={1.5} color={C.emerald} style={{ marginBottom: 12 }} />
             <p style={{ fontSize: 15, fontWeight: 800, color: "var(--text)", marginBottom: 6 }}>
               {tab === "unpaid" ? "미납 건이 없어요!" : tab === "upcoming" ? "납부일 D-3 이내 세입자 없음" : "만료 임박 계약 없음"}
             </p>
@@ -478,7 +479,7 @@ function KakaoAlertContent() {
 
                   {errMsg && (
                     <div style={{ marginBottom: 10, padding: "8px 12px", background: "rgba(232,68,90,0.08)", border: "1px solid rgba(232,68,90,0.2)", borderRadius: 8 }}>
-                      <p style={{ fontSize: 12, color: C.rose, fontWeight: 600 }}>⚠️ {errMsg}</p>
+                      <p style={{ fontSize: 12, color: C.rose, fontWeight: 600 }}>{errMsg}</p>
                     </div>
                   )}
 
@@ -489,7 +490,7 @@ function KakaoAlertContent() {
                     </button>
                     <button onClick={() => send(t)} disabled={isSent || isSending || !t.phone}
                       style={{ flex: 2, padding: "10px 0", borderRadius: 10, minHeight: 40, background: isSent ? C.emerald : isSending ? "#94a3b8" : !t.phone ? "#e5e7eb" : KAKAO, color: isSent || isSending ? "#fff" : !t.phone ? "#9ca3af" : "#1a1a1a", border: "none", fontSize: 13, fontWeight: 800, cursor: isSent || !t.phone ? "not-allowed" : "pointer" }}>
-                      {isSent ? "✅ 발송 완료" : isSending ? "발송 중..." : !t.phone ? "전화번호 없음" : "💬 카카오 알림 발송"}
+                      {isSent ? "발송 완료" : isSending ? "발송 중..." : !t.phone ? "전화번호 없음" : "카카오 알림 발송"}
                     </button>
                   </div>
                 </div>
@@ -500,7 +501,7 @@ function KakaoAlertContent() {
       </div>
 
       <div style={{ background: "rgba(254,229,0,0.08)", border: `1px solid ${KAKAO}40`, borderRadius: 14, padding: "14px 18px", marginBottom: 20 }}>
-        <p style={{ fontSize: 12, fontWeight: 700, color: "#b8a000", marginBottom: 4 }}>💡 솔라피 알림톡 연동</p>
+        <p style={{ fontSize: 12, fontWeight: 700, color: "#b8a000", marginBottom: 4 }}>솔라피 알림톡 연동</p>
         <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.7 }}>
           알림톡 발송 실패 시 SMS로 대체 발송됩니다. 납부일 설정은 물건 관리 → 수정에서 할 수 있습니다.
         </p>
@@ -525,7 +526,7 @@ function KakaoAlertContent() {
               const badgeChip = status === "sent" || status === "success" ? "chip chip-success"
                               : status === "failed" || status === "error" ? "chip chip-danger"
                               : "chip";
-              const typeLabel = log.type === "expiry" ? "📅 계약 만료" : log.type === "unpaid" ? "⚠️ 미납·납부 예정" : (log.type || "알림");
+              const typeLabel = log.type === "expiry" ? "계약 만료" : log.type === "unpaid" ? "미납·납부 예정" : (log.type || "알림");
               const when = log.created_at ? new Date(log.created_at).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
               return (
                 <div key={log.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", border: "1px solid var(--border)", borderRadius: 10, background: "var(--surface2)", gap: 10, flexWrap: "wrap" }}>

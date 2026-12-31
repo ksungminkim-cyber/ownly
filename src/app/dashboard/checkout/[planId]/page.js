@@ -2,24 +2,26 @@
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
+import { MessageCircle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { PLANS, PAID_PLAN_ID } from "../../../../lib/constants";
 import { useApp } from "../../../../context/AppContext";
 import { supabase } from "../../../../lib/supabase";
 import { toast } from "../../../../components/shared";
 import { track } from "../../../../lib/track";
 import { rememberAfterCheckout } from "../../../../lib/afterCheckout";
+import { firstPeriodBase } from "../../../../lib/plan";
 
 // 정기결제 체크아웃 — 카카오페이 정기결제 (2026-05-27 PG 심사 통과 · CID CT75680604)
 // 흐름: /api/billing/kakao/ready → next_redirect → 카카오 인증 → success → approve → sid 발급
 
 const PG_OPTIONS = [
-  { id: "kakao", label: "카카오페이 정기결제", icon: "💛", desc: "카카오톡 간편결제 · 매월 자동 갱신 · 언제든 해지", color: "#fee500", textColor: "#3c1e1e" },
+  { id: "kakao", label: "카카오페이 정기결제", icon: <MessageCircle size={20} fill="#3c1e1e" strokeWidth={0} />, desc: "카카오톡 간편결제 · 매월 자동 갱신 · 언제든 해지", color: "#fee500", textColor: "#3c1e1e" },
 ];
 
 export default function CheckoutPage() {
   const router = useRouter();
   const { planId } = useParams();
-  const { user } = useApp();
+  const { user, subscription } = useApp();
   const billingCycle = "monthly"; // 결제 주기는 월간 하나
   const [selectedPg, setSelectedPg] = useState("kakao");
   const [waitlistSaved, setWaitlistSaved] = useState(false);
@@ -51,8 +53,11 @@ export default function CheckoutPage() {
   const monthlyPrice = plan.price;
   const totalAmount = monthlyPrice;
   const periodLabel = "월간";
+  // 체험·해지 예약으로 남은 기간이 있으면 그 종료일부터 한 달 — 서버 approve 와 같은 기준 (lib/plan firstPeriodBase)
+  const periodBase = firstPeriodBase(subscription);
+  const keptDays = Math.max(0, Math.ceil((periodBase - new Date()) / 86400000));
   const billingPeriodEnd = (() => {
-    const d = new Date();
+    const d = new Date(periodBase);
     d.setMonth(d.getMonth() + 1);
     return d.toLocaleDateString("ko-KR");
   })();
@@ -89,7 +94,7 @@ export default function CheckoutPage() {
             plan: planId, cycle: billingCycle, pg: selectedPg, status: "waiting",
           }, { onConflict: "user_id" });
           setWaitlistSaved(true);
-          toast("💛 PG 키 설정 전이라 사전 등록으로 처리했습니다. 곧 안내드리겠습니다.", "info");
+          toast("PG 키 설정 전이라 사전 등록으로 처리했습니다. 곧 안내드리겠습니다.", "info");
           return;
         }
         throw new Error(data.error || "결제 준비 실패");
@@ -116,9 +121,9 @@ export default function CheckoutPage() {
 
         {/* 카카오페이 정기결제 정식 활성화 안내 */}
         <div style={{ marginBottom: 16, padding: "14px 16px", background: "rgba(254,229,0,0.18)", border: "1px solid rgba(60,30,30,0.18)", borderRadius: 12, fontSize: 12, color: "#3c1e1e", lineHeight: 1.7 }}>
-          <p style={{ margin: 0, fontSize: 13, fontWeight: 800 }}>💛 카카오페이 정기결제로 안전하게 결제됩니다</p>
+          <p style={{ margin: 0, fontSize: 13, fontWeight: 800 }}>카카오페이 정기결제로 결제됩니다</p>
           <p style={{ margin: "4px 0 0", color: "#5a3a3a", fontWeight: 500 }}>
-            아래 정보를 확인하고 <b>구독 시작하기</b>를 누르면 카카오페이 인증 화면으로 이동합니다. 카드 등록 후 매월 자동 결제됩니다.
+            아래 정보를 확인하고 <b>결제하기</b>를 누르면 카카오페이 인증 화면으로 이동합니다. 카드 등록 후 매월 자동 결제됩니다.
             문의: <a href="mailto:inquiry@mclean21.com" style={{ color: "#1a2744", textDecoration: "underline", fontWeight: 700 }}>inquiry@mclean21.com</a>
           </p>
         </div>
@@ -147,7 +152,7 @@ export default function CheckoutPage() {
           </div>
           {/* 결제 성격 명시 (PG 심사용) */}
           <div style={{ marginTop: 12, padding: "10px 14px", background: "rgba(91,79,207,0.05)", border: "1px solid rgba(91,79,207,0.2)", borderRadius: 10, fontSize: 12, color: "#5b4fcf", fontWeight: 600, lineHeight: 1.6 }}>
-            💼 <b>임대 물건 관리 구독료 결제</b> — 본 결제는 임대 물건 관리 서비스의 월 구독료이며, 부동산 매매·임대·중개와 무관합니다.
+            <b>임대 물건 관리 구독료 결제</b> — 본 결제는 임대 물건 관리 서비스의 월 구독료이며, 부동산 매매·임대·중개와 무관합니다.
           </div>
         </div>
 
@@ -183,6 +188,7 @@ export default function CheckoutPage() {
               <Row label="플랜" value={plan.name} />
               <Row label="결제 주기" value={periodLabel} />
               <Row label="다음 결제일" value={billingPeriodEnd} />
+              {keptDays > 0 && <p style={{ fontSize: 12, color: "#64748b", margin: "-4px 0 8px", lineHeight: 1.6 }}>남은 {subscription?.status === "trial" ? "체험" : "이용"} 기간 {keptDays}일은 그대로 유지되고, 그 뒤부터 한 달이 시작됩니다.</p>}
               <Row label="결제 수단" value={PG_OPTIONS.find(p => p.id === selectedPg)?.label || ""} />
               <div style={{ height: 1, background: "#e5e3dd", margin: "14px 0" }} />
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -216,7 +222,7 @@ export default function CheckoutPage() {
             {/* 자동결제 해지 안내 — 카카오페이 심사 핵심 */}
             <div style={{ marginTop: 16, padding: "16px 18px", background: "rgba(232,150,10,0.05)", border: "1px solid rgba(232,150,10,0.2)", borderRadius: 12 }}>
               <p style={{ fontSize: 12, fontWeight: 800, color: "#c9920a", marginBottom: 10, display: "flex", alignItems: "center", gap: 6 }}>
-                <span>📌</span><span>정기결제 해지 방법</span>
+                <span>정기결제 해지 방법</span>
                 <span style={{ fontSize: 10, color: "#9ca3af", fontWeight: 600 }}>· 언제든 가능</span>
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12, color: "#4b5563", lineHeight: 1.7 }}>
@@ -232,7 +238,7 @@ export default function CheckoutPage() {
           <div style={{ marginTop: 8 }}>
             {waitlistSaved ? (
               <div style={{ padding: "22px 20px", borderRadius: 16, background: "rgba(15,165,115,0.08)", border: "1px solid rgba(15,165,115,0.3)", textAlign: "center" }}>
-                <p style={{ fontSize: 24, marginBottom: 8 }}>✅</p>
+                <CheckCircle2 size={26} color="#0fa573" style={{ marginBottom: 8 }} />
                 <p style={{ fontSize: 15, fontWeight: 800, color: "#0fa573", marginBottom: 4 }}>사전 등록이 완료되었습니다</p>
                 <p style={{ fontSize: 12, color: "#4a5568", lineHeight: 1.7 }}>결제가 준비되는 대로 <b>{user?.email || "등록 이메일"}</b>로 안내드리겠습니다.</p>
               </div>
@@ -242,22 +248,22 @@ export default function CheckoutPage() {
                   width: "100%", padding: "20px", borderRadius: 16, minHeight: 56,
                   background: submitting || !allAgreed
                     ? "#d1d5db"
-                    : "linear-gradient(135deg, #1a2744 0%, #5b4fcf 100%)",
-                  color: "#fff", fontSize: 15, fontWeight: 800, border: "none",
+                    : "#fee500",
+                  color: submitting || !allAgreed ? "#fff" : "#191919", fontSize: 15, fontWeight: 800, border: "none",
                   cursor: submitting || !allAgreed ? "not-allowed" : "pointer",
-                  boxShadow: allAgreed ? "0 12px 40px rgba(91,79,207,0.35), 0 4px 12px rgba(26,39,68,0.15)" : "none",
+                  boxShadow: allAgreed ? "var(--elev-2)" : "none",
                   transition: "all .2s ease",
                   letterSpacing: "-0.3px",
                 }}
                 onMouseEnter={e => { if (allAgreed) e.currentTarget.style.transform = "translateY(-1px)"; }}
                 onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; }}>
-                {submitting ? "카카오페이로 이동 중..." : `💛 카카오페이로 ₩${totalAmount.toLocaleString()} 결제하기`}
+                {submitting ? "카카오페이로 이동 중..." : `카카오페이로 ₩${totalAmount.toLocaleString()} 결제하기`}
               </button>
             )}
 
             {/* 트러스트 배지 (3개로 정제) */}
             <div style={{ marginTop: 14, display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
-              <TrustBadge icon="🛡️" label="공식 PG 가맹점" />
+              <TrustBadge icon={<ShieldCheck size={13} />} label="카카오페이 공식 가맹점" />
             </div>
 
             <p style={{ fontSize: 11, color: "#9ca3af", textAlign: "center", marginTop: 12, lineHeight: 1.6 }}>
@@ -415,7 +421,7 @@ function TrustBadge({ icon, label }) {
       padding: "6px 11px", background: "#fff", border: "1px solid #e5e7eb",
       borderRadius: 20, fontSize: 11, fontWeight: 700, color: "#4b5563",
     }}>
-      <span>{icon}</span>
+      {icon}
       <span>{label}</span>
     </div>
   );

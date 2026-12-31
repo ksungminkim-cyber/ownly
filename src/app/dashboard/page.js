@@ -33,7 +33,7 @@ const PREMIUM_FEATURES = [
   { id: "roi", href: "/dashboard/premium/calculator?tab=roi", title: "수익률 계산기", desc: "취득세·종소세·건보료 감안한 실질 수익률", plan: "plus" },
   { id: "vacancy_loss", href: "/dashboard/premium/calculator?tab=vacancy", title: "공실 손실 계산기", desc: "공실 기간별 기회비용·손실액", plan: "plus" },
   { id: "lease_check", href: "/dashboard/premium/lease-check", title: "임대차 3법 체크", desc: "갱신청구권·상한제 적용 여부", plan: "plus" },
-  { id: "map", href: "/dashboard/premium/map-search", title: "주변 매물 조회", desc: "국토부 실거래 기반 주변 시세", plan: "plus" },
+  { id: "map", href: "/dashboard/premium/map-search", title: "주변 실거래 조회", desc: "국토부 실거래 기반 주변 시세", plan: "plus" },
   { id: "ai_report", href: "/dashboard/premium/ai-report", title: "AI 임대료 분석", desc: "실거래 기반 적정 임대료", plan: "plus" },
   { id: "kakao_alert", href: "/dashboard/premium/kakao-alert", title: "카카오 수금 알림", desc: "미납 세입자에게 알림톡 발송", plan: "plus" },
 ];

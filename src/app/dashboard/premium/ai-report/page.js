@@ -2,7 +2,7 @@
 import { useState, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { BarChart3, Printer } from "lucide-react";
+import { BarChart3, Printer, AlertTriangle } from "lucide-react";
 import { useApp } from "../../../../context/AppContext";
 import { supabase } from "../../../../lib/supabase";
 import { PLANS, PAID_PLAN_ID } from "../../../../lib/constants";
@@ -100,12 +100,12 @@ function AddressInput({ value, onChange, onSelect, error }) {
       </div>
       {showDrop && suggestions.length > 0 && (
         <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 200, background: C.surface, border: `1.5px solid ${C.navy}22`, borderRadius: 12, boxShadow: "0 8px 32px rgba(26,39,68,0.15)", overflow: "hidden" }}>
-          <div style={{ padding: "8px 14px 6px", fontSize: 10, fontWeight: 800, color: C.muted, letterSpacing: "1px", borderBottom: `1px solid ${C.border}` }}>📍 도로명주소 검색 결과 ({suggestions.length}건)</div>
+          <div style={{ padding: "8px 14px 6px", fontSize: 10, fontWeight: 800, color: C.muted, letterSpacing: "1px", borderBottom: `1px solid ${C.border}` }}>도로명주소 검색 결과 ({suggestions.length}건)</div>
           {suggestions.map((juso, i) => (
             <div key={i} onMouseDown={() => handleSelect(juso)}
               style={{ padding: "12px 16px", cursor: "pointer", background: i === activeIdx ? `${C.navy}08` : "transparent", borderBottom: i < suggestions.length - 1 ? `1px solid ${C.border}` : "none", transition: "background .1s" }}
               onMouseEnter={() => setActiveIdx(i)} onMouseLeave={() => setActiveIdx(-1)}>
-              <p style={{ fontSize: 13, fontWeight: 700, color: C.navy, marginBottom: 2 }}>📌 {juso.roadAddr}</p>
+              <p style={{ fontSize: 13, fontWeight: 700, color: C.navy, marginBottom: 2 }}>{juso.roadAddr}</p>
               <p style={{ fontSize: 11, color: C.muted }}>{juso.jibunAddr} · 우편번호 {juso.zipNo}</p>
             </div>
           ))}
@@ -294,17 +294,17 @@ function AIReportContent() {
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
               <AddressInput value={pInputAddr} onChange={setPInputAddr} onSelect={(addr) => setPInputAddr(addr)} error={!!pError} />
               <button onClick={generatePricing} disabled={pLoading}
-                style={{ padding: "13px 24px", borderRadius: 12, background: pLoading ? C.muted : `linear-gradient(135deg,${C.emerald},#059669)`, color: "#fff", border: "none", cursor: pLoading ? "not-allowed" : "pointer", fontSize: 14, fontWeight: 800, whiteSpace: "nowrap", transition: "all .2s", flexShrink: 0, height: 50 }}>
+                style={{ padding: "13px 24px", borderRadius: 12, background: pLoading ? C.muted : C.navy, color: "#fff", border: "none", cursor: pLoading ? "not-allowed" : "pointer", fontSize: 14, fontWeight: 800, whiteSpace: "nowrap", transition: "all .2s", flexShrink: 0, height: 50 }}>
                 {pLoading ? "분석 중…" : "분석하기"}
               </button>
             </div>
-            {pError && <p style={{ fontSize: 12, color: C.rose, marginTop: 8, fontWeight: 600 }}>⚠️ {pError}</p>}
+            {pError && <p style={{ fontSize: 12, color: C.rose, marginTop: 8, fontWeight: 600 }}>{pError}</p>}
             {pError && !usageNow.allowed && canUpsell && (
               <Link href="/dashboard/checkout/plus?from=ai_limit&next=/dashboard/premium/ai-report" style={{ display: "inline-block", fontSize: 12, fontWeight: 700, color: "var(--accent)", marginTop: 6, textDecoration: "underline" }}>
                 플러스 구독 시 월 {plusLimit}회로 늘어납니다 →
               </Link>
             )}
-            <p style={{ fontSize: 11, color: C.muted, marginTop: 10 }}>💡 주소를 입력하면 해당 지역의 적정 임대료 범위와 시장 포지션을 AI가 분석합니다.</p>
+            <p style={{ fontSize: 11, color: C.muted, marginTop: 10 }}>주소를 입력하면 해당 지역의 적정 임대료 범위와 시장 포지션을 AI가 분석합니다.</p>
           </div>
       </div>
 
@@ -671,7 +671,7 @@ function AIReportContent() {
                   <p style={{ fontSize:11, fontWeight:700, color:C.emerald, marginBottom:3 }}>협상 팁</p>
                   <p style={{ fontSize:12, color:"#4a4a6a" }}>{pResult.negotiationTip}</p>
                 </div>
-                <p style={{ fontSize:11, color:C.muted, marginTop:8 }}>📅 {pResult.bestTiming}</p>
+                <p style={{ fontSize:11, color:C.muted, marginTop:8 }}>{pResult.bestTiming}</p>
               </div>
             </div>
 
@@ -679,7 +679,7 @@ function AIReportContent() {
             {!pResult.hasRealData && (
               <div style={{ background:"rgba(239,68,68,0.06)", border:"1px solid rgba(239,68,68,0.25)", borderRadius:14, padding:"16px 20px", marginBottom:14 }}>
                 <div style={{ display:"flex", gap:10, alignItems:"flex-start" }}>
-                  <span style={{ fontSize:20 }}>⚠️</span>
+                  <AlertTriangle size={20} color="#b91c1c" style={{ flexShrink: 0, marginTop: 1 }} />
                   <div>
                     <p style={{ fontSize:13, fontWeight:800, color:"#b91c1c", marginBottom:6 }}>실거래가 데이터를 가져오지 못했습니다</p>
                     <p style={{ fontSize:12, color:"#7f1d1d", lineHeight:1.8, marginBottom:10 }}>
@@ -687,11 +687,11 @@ function AIReportContent() {
                     </p>
                     <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
                       <span style={{ fontSize:11, color:"#b91c1c", background:"rgba(239,68,68,0.1)", padding:"3px 10px", borderRadius:20 }}>
-                        💡 주거·오피스텔 유형은 실거래 데이터가 제공됩니다
+                        주거·오피스텔 유형은 실거래 데이터가 제공됩니다
                       </span>
                       {(pResult.propertyType === "상가" || pResult.propertyType === "토지") && (
                         <span style={{ fontSize:11, color:"#b45309", background:"rgba(251,191,36,0.15)", padding:"3px 10px", borderRadius:20 }}>
-                          📋 {pResult.propertyType}는 전월세 실거래가 미공개 — 매매가 역산값
+                          {pResult.propertyType}는 전월세 실거래가 미공개 — 매매가 역산값
                         </span>
                       )}
                     </div>

@@ -46,7 +46,7 @@ export default function PricingPage() {
   // 현재 상태 한 줄 — 유저가 "지금 내가 어떤 상태인지"를 한 번에 알 수 있게
   const statusNote = planLoading ? null
     : isPaid ? { tone: "ok", text: "플러스 구독 중입니다. 해지·결제 이력은 설정 → 결제 관리에서 확인하세요." }
-    : isTrial ? { tone: "info", text: `플러스 체험 중 (D-${trialDays}). 체험이 끝나면 무료 플랜으로 전환됩니다.` }
+    : isTrial ? { tone: "info", text: `플러스 체험 중 (D-${trialDays}). 체험이 끝나면 무료 플랜으로 전환됩니다. 지금 결제하셔도 남은 체험 기간은 그대로 유지됩니다.` }
     : grantedPlus ? { tone: "ok", text: "플러스 기능이 열려 있는 계정입니다 (운영자 부여). 결제 정보는 등록되어 있지 않습니다." }
     : isLegacyFree ? { tone: "info", text: `기존 가입자 혜택으로 ${LEGACY_FREE_UNTIL_LABEL}까지 플러스 기능을 무료로 쓰고 계십니다 (내용증명 월 ${LEGACY_LIMITS.certified}건·알림톡 월 ${LEGACY_LIMITS.kakaoMonthly}건·AI 월 ${LEGACY_LIMITS.aiPricing}회 한도). 지금 구독하면 한도가 바로 플러스 기준으로 늘어납니다.` }
     : null;
@@ -59,7 +59,7 @@ export default function PricingPage() {
     }
     if (isPaid) return { label: "✓ 구독 중", disabled: true };
     if (grantedPlus) return { label: "✓ 이용 중", disabled: true };
-    return { label: isTrial ? "체험 후 계속 쓰기 →" : "플러스 시작하기 →", onClick: goCheckout };
+    return { label: isTrial ? "체험 끝난 뒤에도 계속 쓰기 →" : "플러스 시작하기 →", onClick: goCheckout };
   };
 
   return (
@@ -85,7 +85,7 @@ export default function PricingPage() {
           return (
             <div key={plan.id} style={{ background: "var(--surface)", border: `1.5px solid ${isPlus ? "#c4c1fa" : "var(--border)"}`, borderRadius: 20, padding: isMobile ? "24px 18px 20px" : "28px 22px 22px", position: "relative", display: "flex", flexDirection: "column", boxShadow: isPlus ? "0 8px 32px rgba(79,70,229,0.14)" : "0 2px 10px rgba(26,39,68,0.04)" }}>
               {plan.badge && (
-                <div style={{ position: "absolute", top: -12, left: "50%", transform: "translateX(-50%)", background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", fontSize: 11, fontWeight: 800, padding: "4px 14px", borderRadius: 20, whiteSpace: "nowrap" }}>{plan.badge}</div>
+                <div style={{ position: "absolute", top: -12, left: "50%", transform: "translateX(-50%)", background: "var(--accent)", color: "#fff", fontSize: 11, fontWeight: 800, padding: "4px 14px", borderRadius: 20, whiteSpace: "nowrap" }}>{plan.badge}</div>
               )}
               <div style={{ fontSize: 26, marginBottom: 6 }}>{plan.emoji}</div>
               <p style={{ fontSize: 13, fontWeight: 900, color: accent, margin: 0, letterSpacing: "1px" }}>{plan.name.toUpperCase()}</p>
@@ -175,7 +175,7 @@ export default function PricingPage() {
       </div>
 
       {/* 하단 CTA */}
-      <div style={{ textAlign: "center", padding: isMobile ? "24px 16px" : "32px", background: "linear-gradient(135deg,rgba(26,39,68,0.04),rgba(79,70,229,0.05))", borderRadius: 20, border: "1px solid var(--border)" }}>
+      <div style={{ textAlign: "center", padding: isMobile ? "24px 16px" : "32px", background: "var(--surface)", borderRadius: 20, border: "1px solid var(--border)" }}>
         <p style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "var(--text)", marginBottom: 8, wordBreak: "keep-all" }}>{isPaid ? "이용해 주셔서 감사합니다" : "아직 고민 중이신가요?"}</p>
         <p style={{ fontSize: 13, color: "#8a8a9a", marginBottom: 18, wordBreak: "keep-all" }}>{isPaid ? "필요한 기능이 있으면 inquiry@mclean21.com 으로 언제든 알려주세요." : "무료 플랜으로 먼저 써 보고, 한도가 부족해질 때 올리셔도 됩니다."}</p>
         {isPaid ? <button className="btn btn-fill" onClick={() => router.push("/dashboard")}>대시보드로 이동</button> : <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}><button className="btn btn-fill" onClick={goCheckout}>월 {plus.price.toLocaleString()}원으로 시작하기</button><button className="btn btn-ghost" onClick={() => router.push("/dashboard")}>무료로 계속 쓰기</button></div>}

@@ -32,7 +32,7 @@ export const PLANS = {
       { t: "AI 임대료 분석 월 3회", ok: true },
       { t: "카카오 알림톡 발송", ok: false },
       { t: "세금 시뮬레이터 · 수익 분석 · 공실 관리", ok: false },
-      { t: "주변 매물 조회 · 시장 리포트 · PDF 내보내기", ok: false },
+      { t: "주변 실거래 조회 · 시장 리포트 · PDF 내보내기", ok: false },
     ],
   },
   plus: {
@@ -58,7 +58,7 @@ export const PLANS = {
       { t: "AI 임대료 분석 월 60회", ok: true },
       { t: "세금 시뮬레이터 · 매각 vs 보유 분석", ok: true },
       { t: "공실 관리 · 수익률 · 공실 손실 계산기 · 임대차 3법", ok: true },
-      { t: "주변 매물 조회 · 시세 추이 · 물건 가치 평가", ok: true },
+      { t: "주변 실거래 조회 · 지역 시세 추이 · 물건 가치 추정", ok: true },
       { t: "PDF 내보내기 · 이메일 지원", ok: true },
     ],
   },
@@ -76,9 +76,9 @@ export const PLAN_COMPARE = [
   { label: "공실 관리", key: "vacancy" },
   { label: "수익률 · 공실 손실 계산기", key: "roi" },
   { label: "임대차 3법 체크", key: "leaseCheck" },
-  { label: "시장 리포트 (시세 추이·수익률 벤치마크·가치 평가)", key: "globalReports" },
-  { label: "주변 매물 조회", key: "mapSearch" },
-  { label: "PDF 내보내기", key: "export" },
+  { label: "시장 리포트 (시세 추이·수익률 벤치마크·가치 추정)", key: "globalReports" },
+  { label: "주변 실거래 조회", key: "mapSearch" },
+  { label: "PDF 리포트 내보내기 (엑셀은 무료)", key: "export" },
 ];
 export function fmtLimit(v, unit = "", zero = "") {
   if (v === Infinity) return "무제한";

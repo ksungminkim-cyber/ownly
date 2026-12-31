@@ -234,7 +234,7 @@ function ValuationContent() {
   return (
     <div style={{ padding: "28px 28px 80px", maxWidth: 960, margin: "0 auto", fontFamily: "'Pretendard','DM Sans',sans-serif" }}>
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>매물 가치 추정</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>물건 가치 추정</h1>
         <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>
           아파트 실거래 기준 — 국토부 매매 평당가와 임대료 역산으로 참고 범위를 계산합니다
         </p>

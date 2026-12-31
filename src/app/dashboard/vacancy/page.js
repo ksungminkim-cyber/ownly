@@ -1,54 +1,54 @@
-"use client"; import { todayKST } from "../../../lib/kstDate"; import { useState, useMemo, useEffect } from "react"; import { useRouter } from "next/navigation"; import { SectionLabel, EmptyState, Modal, AuthInput, toast, ConfirmDialog } from "../../../components/shared"; import { C, COLORS, PREFILL_PROPERTY_KEY } from "../../../lib/constants"; import { useApp } from "../../../context/AppContext"; import { supabase } from "../../../lib/supabase"; import PlanGate from "../../../components/PlanGate"; import AddressInput from "../../../components/AddressInput";
+"use client"; import { CheckCircle2, Search } from "lucide-react"; import { todayKST } from "../../../lib/kstDate"; import { useState, useMemo, useEffect } from "react"; import { useRouter } from "next/navigation"; import { SectionLabel, EmptyState, Modal, AuthInput, toast, ConfirmDialog } from "../../../components/shared"; import { C, COLORS, PREFILL_PROPERTY_KEY } from "../../../lib/constants"; import { useApp } from "../../../context/AppContext"; import { supabase } from "../../../lib/supabase"; import PlanGate from "../../../components/PlanGate"; import AddressInput from "../../../components/AddressInput";
 
-const TYPE_CONFIG = { 주거: { icon: "🏠", color: C.indigo, subs: ["아파트","빌라","오피스텔","단독주택","원룸","투룸"] }, 상가: { icon: "🏪", color: C.amber, subs: ["1층 상가","집합상가","근린상가","오피스"] }, 오피스텔: { icon: "🏢", color: C.purple, subs: ["오피스텔(주거)","오피스텔(업무)"] }, 토지: { icon: "🌳", color: "#0d9488", subs: ["나대지","농지","임야","대지"] } };
+const TYPE_CONFIG = { 주거: { color: C.indigo, subs: ["아파트","빌라","오피스텔","단독주택","원룸","투룸"] }, 상가: { color: C.amber, subs: ["1층 상가","집합상가","근린상가","오피스"] }, 오피스텔: { color: C.purple, subs: ["오피스텔(주거)","오피스텔(업무)"] }, 토지: { color: "#0d9488", subs: ["나대지","농지","임야","대지"] } };
 
 // 공실 기간별 액션플랜 단계
 const ACTION_PLAN = {
   new: {
-    label: "신규 공실 (0~14일)", color: "#0fa573", icon: "📢",
+    label: "신규 공실 (0~14일)", color: "#0fa573",
     steps: [
-      { id: "photo", icon: "📸", text: "매물 사진 촬영 (밝은 낮 시간, 최소 10장)" },
-      { id: "copy", icon: "📋", text: "아래 매물 정보 복사 → 네이버·직방·다방 동시 등록", action: "copy" },
-      { id: "agent", icon: "🤝", text: "인근 중개사 2~3곳에 매물 공유" },
-      { id: "price", icon: "💰", text: "AI 시세 분석으로 적정 임대료 확인", action: "ai" },
+      { id: "photo", text: "매물 사진 촬영 (밝은 낮 시간, 최소 10장)" },
+      { id: "copy", text: "아래 매물 정보 복사 → 네이버·직방·다방 동시 등록", action: "copy" },
+      { id: "agent", text: "인근 중개사 2~3곳에 매물 공유" },
+      { id: "price", text: "AI 시세 분석으로 적정 임대료 확인", action: "ai" },
     ]
   },
   warn: {
-    label: "주의 단계 (15~60일)", color: C.amber, icon: "⚠️",
+    label: "주의 단계 (15~60일)", color: C.amber,
     steps: [
-      { id: "reprice", icon: "📉", text: "임대료 5~10% 인하 검토 (AI 시세 재확인)", action: "ai" },
-      { id: "moreagent", icon: "🏘️", text: "중개사 추가 접촉 — 이번 달 내 성사 시 중개비 인센티브 제안" },
-      { id: "listing", icon: "🔄", text: "매물 게시 갱신 (7일마다 끌어올리기)" },
-      { id: "repair", icon: "🔧", text: "소규모 수리·청소로 매물 컨디션 개선" },
+      { id: "reprice", text: "임대료 5~10% 인하 검토 (AI 시세 재확인)", action: "ai" },
+      { id: "moreagent", text: "중개사 추가 접촉 — 이번 달 내 성사 시 중개비 인센티브 제안" },
+      { id: "listing", text: "매물 게시 갱신 (7일마다 끌어올리기)" },
+      { id: "repair", text: "소규모 수리·청소로 매물 컨디션 개선" },
     ]
   },
   danger: {
-    label: "중기 공실 (61~90일)", color: "#f97316", icon: "🔔",
+    label: "중기 공실 (61~90일)", color: "#f97316",
     steps: [
-      { id: "bigcut", icon: "💸", text: "임대료 10~20% 인하 또는 보증금 조정 고려" },
-      { id: "remodel", icon: "🎨", text: "도배·장판 등 리모델링으로 경쟁력 회복" },
-      { id: "tax", icon: "🧾", text: "공실 기간 필요경비(관리비·대출이자) 세금 관리 탭에 등록" },
-      { id: "shortterm", icon: "📅", text: "단기 임대 또는 용도 변경 검토" },
+      { id: "bigcut", text: "임대료 10~20% 인하 또는 보증금 조정 고려" },
+      { id: "remodel", text: "도배·장판 등 리모델링으로 경쟁력 회복" },
+      { id: "tax", text: "공실 기간 필요경비(관리비·대출이자) 세금 관리 탭에 등록" },
+      { id: "shortterm", text: "단기 임대 또는 용도 변경 검토" },
     ]
   },
   critical: {
-    label: "장기 공실 (91~180일)", color: C.rose, icon: "🚨",
+    label: "장기 공실 (91~180일)", color: C.rose,
     steps: [
-      { id: "consult", icon: "👨‍💼", text: "세무사·공인중개사 전문 상담 — 매각 vs 유지 손익 비교" },
-      { id: "pricereset", icon: "🔃", text: "시세 20~30% 인하 또는 권리금 조정 협상" },
-      { id: "contents", icon: "🏪", text: "팝업스토어·단기 임대 플랫폼 활용 검토" },
-      { id: "sellplan", icon: "📊", text: "보유·매각 시뮬레이션으로 의사결정 근거 확보" },
+      { id: "consult", text: "세무사·공인중개사 전문 상담 — 매각 vs 유지 손익 비교" },
+      { id: "pricereset", text: "시세 20~30% 인하 또는 권리금 조정 협상" },
+      { id: "contents", text: "팝업스토어·단기 임대 플랫폼 활용 검토" },
+      { id: "sellplan", text: "보유·매각 시뮬레이션으로 의사결정 근거 확보" },
     ]
   },
   longterm: {
-    label: "초장기 공실 (180일+)", color: "#7c1d1d", icon: "⛔",
+    label: "초장기 공실 (180일+)", color: "#7c1d1d",
     steps: [
-      { id: "rezone", icon: "🏗️", text: "용도 변경·리모델링 전환 검토 (상가→사무실·주거, 사무실→쉐어오피스)" },
-      { id: "rentfree", icon: "🎁", text: "렌트프리 1~3개월 제안 + 단계별 임대료 구조 (1년차 저가, 2년차 정상) 설계" },
-      { id: "brokerboost", icon: "💎", text: "중개수수료 2배 인센티브 제시 — 복수 중개사 경쟁 유도" },
-      { id: "shortplatform", icon: "🏪", text: "공유오피스·팝업·위워크 스타일 단기 임대 플랫폼 적극 활용" },
-      { id: "sellcompare", icon: "⚖️", text: "매각 vs 유지 시뮬레이션 — 기회비용(1년 손실)을 기준가에 반영" },
-      { id: "taxoptimize", icon: "🧾", text: "장기 공실 필요경비 종합소득세 절세 구조 최적화 (세무사 상담 필수)" },
+      { id: "rezone", text: "용도 변경·리모델링 전환 검토 (상가→사무실·주거, 사무실→쉐어오피스)" },
+      { id: "rentfree", text: "렌트프리 1~3개월 제안 + 단계별 임대료 구조 (1년차 저가, 2년차 정상) 설계" },
+      { id: "brokerboost", text: "중개수수료 2배 인센티브 제시 — 복수 중개사 경쟁 유도" },
+      { id: "shortplatform", text: "공유오피스·팝업·위워크 스타일 단기 임대 플랫폼 적극 활용" },
+      { id: "sellcompare", text: "매각 vs 유지 시뮬레이션 — 기회비용(1년 손실)을 기준가에 반영" },
+      { id: "taxoptimize", text: "장기 공실 필요경비 종합소득세 절세 구조 최적화 (세무사 상담 필수)" },
     ]
   }
 };
@@ -274,9 +274,9 @@ function VacancyContent() {
       )}
 
       {allVacancies.length===0 ? (
-        <EmptyState icon="✅" title="공실이 없습니다" desc="모든 호실이 임대 중입니다" action="공실 등록" onAction={()=>setShowModal(true)} />
+        <EmptyState icon={<CheckCircle2 size={34} strokeWidth={1.5} color="#0fa573" />} title="공실이 없습니다" desc="모든 호실이 임대 중입니다" action="공실 등록" onAction={()=>setShowModal(true)} />
       ) : filtered.length===0 ? (
-        <EmptyState icon="🔍" title="해당 유형의 공실이 없습니다" desc="다른 유형 필터를 선택해보세요" />
+        <EmptyState icon={<Search size={32} strokeWidth={1.5} color="#8a8a9a" />} title="해당 유형의 공실이 없습니다" desc="다른 유형 필터를 선택해보세요" />
       ) : (
         <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
           {filtered.map(v=>{
@@ -290,7 +290,7 @@ function VacancyContent() {
             const maint=Number(v.maintenance||0);
             const days=vacantDays(since);
             const cfg=TYPE_CONFIG[pType]||TYPE_CONFIG["주거"];
-            const urgency=days>=180?{c:"#7c1d1d",label:"⛔ 초장기"}:days>=91?{c:C.rose,label:"🚨 장기공실"}:days>=61?{c:"#f97316",label:"🔔 중기"}:days>=15?{c:C.amber,label:"⚠️ 주의"}:{c:C.emerald,label:"🟢 신규"};
+            const urgency=days>=180?{c:"#7c1d1d",label:"초장기"}:days>=91?{c:C.rose,label:"장기공실"}:days>=61?{c:"#f97316",label:"중기"}:days>=15?{c:C.amber,label:"주의"}:{c:C.emerald,label:"신규"};
             const cardLoss=Math.round(rent*Math.max(0,days/30.44));
             const plan = getActionPlan(days);
             const isOpen = openPlan === v.id;
@@ -303,17 +303,17 @@ function VacancyContent() {
                   <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", flexWrap:"wrap", gap:12 }}>
                     <div style={{ flex:1, minWidth:0 }}>
                       <div style={{ display:"flex", gap:6, marginBottom:8, flexWrap:"wrap" }}>
-                        <span style={{ fontSize:10, fontWeight:700, color:cfg.color, background:cfg.color+"18", padding:"2px 8px", borderRadius:5 }}>{cfg.icon} {sub||pType}</span>
+                        <span style={{ fontSize:10, fontWeight:700, color:cfg.color, background:cfg.color+"18", padding:"2px 8px", borderRadius:5 }}>{sub||pType}</span>
                         <span style={{ fontSize:10, fontWeight:700, color:urgency.c, background:urgency.c+"15", padding:"2px 8px", borderRadius:5 }}>{urgency.label} D+{days}</span>
-                        {v._source==="tenant"&&<span style={{ fontSize:10, fontWeight:700, color:"#5b4fcf", background:"rgba(91,79,207,0.1)", padding:"2px 8px", borderRadius:5 }}>🔗 물건 관리 연동</span>}
+                        {v._source==="tenant"&&<span style={{ fontSize:10, fontWeight:700, color:"#5b4fcf", background:"rgba(91,79,207,0.1)", padding:"2px 8px", borderRadius:5 }}>물건 관리 연동</span>}
                       </div>
                       <p style={{ fontSize:15, fontWeight:700, color:"#1a2744", marginBottom:5 }}>{addr}</p>
                       <div style={{ display:"flex", gap:16, flexWrap:"wrap" }}>
-                        {rent>0&&<span style={{ fontSize:12, color:"#8a8a9a" }}>💰 기대 월세 <b style={{ color:"#1a2744" }}>{rent.toLocaleString()}만원</b></span>}
-                        {dep>0&&<span style={{ fontSize:12, color:"#8a8a9a" }}>🏦 보증금 <b style={{ color:"#1a2744" }}>{dep.toLocaleString()}만원</b></span>}
-                        {maint>0&&<span style={{ fontSize:12, color:"#8a8a9a" }}>🏢 관리비 <b style={{ color:"#1a2744" }}>{maint.toLocaleString()}만원</b></span>}
+                        {rent>0&&<span style={{ fontSize:12, color:"#8a8a9a" }}>기대 월세 <b style={{ color:"#1a2744" }}>{rent.toLocaleString()}만원</b></span>}
+                        {dep>0&&<span style={{ fontSize:12, color:"#8a8a9a" }}>보증금 <b style={{ color:"#1a2744" }}>{dep.toLocaleString()}만원</b></span>}
+                        {maint>0&&<span style={{ fontSize:12, color:"#8a8a9a" }}>관리비 <b style={{ color:"#1a2744" }}>{maint.toLocaleString()}만원</b></span>}
                       </div>
-                      {v.note&&<p style={{ fontSize:12, color:"#8a8a9a", marginTop:5 }}>📝 {v.note}</p>}
+                      {v.note&&<p style={{ fontSize:12, color:"#8a8a9a", marginTop:5 }}>{v.note}</p>}
                       <p style={{ fontSize:11, color:"#8a8a9a", marginTop:4 }}>공실 시작: {since}{assumed&&<b style={{ color:"#c9920a", marginLeft:6 }}>{assumed}</b>}</p>
                       {assumed&&(
                         <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", marginTop:6 }}>
@@ -380,7 +380,6 @@ function VacancyContent() {
                               {done && <span style={{ color:"#fff", fontSize:13, fontWeight:900 }}>✓</span>}
                             </div>
                             <span style={{ fontSize:13, color:"#8a8a9a", fontWeight:700, flexShrink:0 }}>0{i+1}</span>
-                            <span style={{ fontSize:13 }}>{step.icon}</span>
                             <span style={{ fontSize:13, color:done?"#8a8a9a":"#1a2744", fontWeight:done?400:600, textDecoration:done?"line-through":"none", flex:1 }}>{step.text}</span>
                             {step.action && <button onClick={(e)=>{ e.stopPropagation(); if (step.action==="copy") copyListing(v); else router.push(aiReportUrl(v)); }} className="btn btn-soft btn-sm" style={{ flexShrink:0 }}>{step.action==="copy"?"매물 정보 복사":"AI 시세 분석"}</button>}
                           </div>
@@ -389,7 +388,7 @@ function VacancyContent() {
                     </div>
                     {doneCount === plan.steps.length && (
                       <div style={{ marginTop:12, padding:"10px 14px", background:"rgba(15,165,115,0.1)", borderRadius:10, textAlign:"center" }}>
-                        <p style={{ fontSize:13, fontWeight:700, color:"#0fa573", margin:0 }}>🎉 이 단계 액션플랜 완료! 임대 완료 처리를 해주세요.</p>
+                        <p style={{ fontSize:13, fontWeight:700, color:"#0fa573", margin:0 }}>이 단계 액션플랜 완료! 임대 완료 처리를 해주세요.</p>
                       </div>
                     )}
                   </div>

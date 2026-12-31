@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "../../../../context/AppContext";
 import { supabase } from "../../../../lib/supabase";
+import PlanGate from "../../../../components/PlanGate";
 
 // 세무사 제출용 연간 임대 수익 보고서 — 인쇄 최적화 A4 포맷
 
@@ -24,7 +25,12 @@ function calcTax(income) {
   return 0;
 }
 
+// 요금제 표의 "PDF 내보내기"(플러스) — 리포트 탭과 같은 잠금
 export default function AnnualTaxReportPage() {
+  return <PlanGate feature="export"><AnnualTaxReportContent /></PlanGate>;
+}
+
+function AnnualTaxReportContent() {
   const router = useRouter();
   const { tenants, payments, user } = useApp();
   const [year, setYear] = useState(new Date().getFullYear() - 1);

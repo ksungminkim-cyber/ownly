@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { KAKAOPAY_BASE, KAKAOPAY_CID, KAKAOPAY_SECRET, authHeaders, adminClient, userClientFrom, PLAN_PRICE_KRW, fmtKakaoError, cycleAmount, nextPeriodDate } from "../_helpers";
+import { firstPeriodBase } from "../../../../../lib/plan";
 
 export async function POST(req) {
   if (!KAKAOPAY_SECRET) {
@@ -84,7 +85,8 @@ export async function POST(req) {
     : kbody?.payment_method_type === "MONEY" ? "카카오페이 머니" : "카카오페이";
 
   // 3) 구독 활성화
-  const periodEnd = nextPeriodDate(cycle, new Date());
+  // 체험·해지 예약의 남은 기간은 유지 — 그 종료일부터 한 주기 (ready 가 이 경우 status 를 그대로 두므로 pending 에 남아 있다)
+  const periodEnd = nextPeriodDate(cycle, firstPeriodBase(pending));
   {
     const { error: actErr } = await admin.from("subscriptions").upsert({
       user_id: user.id,

@@ -6,7 +6,7 @@ import { useApp } from "../../../../context/AppContext";
 import { LEGAL_CONVERSION_RATE, BOK_BASE_RATE, BOK_BASE_RATE_AS_OF } from "../../../../lib/constants";
 import { renewalCapText } from "../../../../lib/rent";
 import { todayKST } from "../../../../lib/kstDate";
-import { ExternalLink, AlertTriangle, Info, CheckCircle2 } from "lucide-react";
+import { ExternalLink, AlertTriangle, Info, CheckCircle2, ClipboardList, RefreshCw, Clock, Home, XCircle, Percent, Calculator, MapPin, Landmark, Scale, ArrowLeftRight, Ruler, CalendarDays, Gavel, Mail, DoorOpen, Wrench } from "lucide-react";
 
 const C = {
   navy:"#1a2744", emerald:"#0fa573", rose:"#e8445a",
@@ -56,7 +56,7 @@ function noticeWindow(t, today) {
 const SECTIONS = [
   {
     id: "renewal",
-    icon: "🔄",
+    icon: RefreshCw,
     title: "계약갱신청구권",
     law: "주택임대차보호법 제6조의3",
     badge: "핵심 권리",
@@ -69,15 +69,15 @@ const SECTIONS = [
       { id: "r4", q: "임차인이 2기 이상 차임을 연체한 적 있나요?", risk: "low" },
     ],
     guides: [
-      { icon: "⏰", title: "갱신 요청 기한", content: "계약 종료 6개월 전 ~ 2개월 전 사이에 요청 가능. 이 기간 외 요청은 효력 없음." },
-      { icon: "🏠", title: "실거주 거절 요건", content: "임대인·직계존비속 실거주 목적으로만 거절 가능. 거절 후 2년 내 제3자 임대 시 손해배상 의무 발생." },
-      { icon: "❌", title: "거절 가능 사유", content: "2기 차임 연체 / 임차인 동의 없는 전대 / 고의 파손 / 재건축 필요 / 임대인 실거주 등 법정 사유 해당 시." },
-      { icon: "⚠️", title: "임대인 주의사항", content: "정당한 사유 없는 갱신 거절 시 임차인은 손해배상 청구 가능. 거절 의사는 서면(내용증명)으로 통보 권장." },
+      { icon: Clock, title: "갱신 요청 기한", content: "계약 종료 6개월 전 ~ 2개월 전 사이에 요청 가능. 이 기간 외 요청은 효력 없음." },
+      { icon: Home, title: "실거주 거절 요건", content: "임대인·직계존비속 실거주 목적으로만 거절 가능. 거절 후 2년 내 제3자 임대 시 손해배상 의무 발생." },
+      { icon: XCircle, title: "거절 가능 사유", content: "2기 차임 연체 / 임차인 동의 없는 전대 / 고의 파손 / 재건축 필요 / 임대인 실거주 등 법정 사유 해당 시." },
+      { icon: AlertTriangle, title: "임대인 주의사항", content: "정당한 사유 없는 갱신 거절 시 임차인은 손해배상 청구 가능. 거절 의사는 서면(내용증명)으로 통보 권장." },
     ],
   },
   {
     id: "cap",
-    icon: "📊",
+    icon: Percent,
     title: "전월세 상한제",
     law: "주택임대차보호법 제7조",
     badge: "5% 상한",
@@ -89,16 +89,16 @@ const SECTIONS = [
       { id: "c3", q: "지자체 조례로 더 낮은 상한이 적용되는 지역인가요?", risk: "medium" },
     ],
     guides: [
-      { icon: "🔢", title: "5% 계산 기준", content: "월세는 월세 기준, 전세는 전세금 기준으로 각각 5% 적용. 보증금과 월세를 함께 변경 시 전환율 환산 후 합산." },
-      { icon: "📍", title: "적용 대상", content: "주택임대차보호법의 5% 상한은 주거용 주택 임대차에 적용. 상가는 상가건물 임대차보호법 제11조·시행령 제4조에 따라 환산보증금(보증금 + 월세 × 100)이 지역별 기준 이내인 임대차에 5% 한도가 적용됨. 신규 계약은 상한 없음 — 갱신 계약에만 적용." },
-      { icon: "🏛️", title: "지자체 조례", content: "시·도는 조례로 5% 범위 안에서 증액 상한을 달리 정할 수 있음 (주택임대차보호법 제7조 ② 단서). 물건 소재지 시·도 조례 확인 필요." },
-      { icon: "⚖️", title: "초과 인상 시 효력", content: "5% 초과 합의도 초과분은 무효. 임차인은 초과분 반환 청구 가능. 임대인은 법적 책임 발생." },
+      { icon: Calculator, title: "5% 계산 기준", content: "월세는 월세 기준, 전세는 전세금 기준으로 각각 5% 적용. 보증금과 월세를 함께 변경 시 전환율 환산 후 합산." },
+      { icon: MapPin, title: "적용 대상", content: "주택임대차보호법의 5% 상한은 주거용 주택 임대차에 적용. 상가는 상가건물 임대차보호법 제11조·시행령 제4조에 따라 환산보증금(보증금 + 월세 × 100)이 지역별 기준 이내인 임대차에 5% 한도가 적용됨. 지역별 기준(시행령 제2조, 2019.4. 개정): 서울 9억원 · 과밀억제권역·부산 6억 9천만원 · 광역시·세종·파주·화성·안산·용인·김포·광주 5억 4천만원 · 그 밖의 지역 3억 7천만원. 신규 계약은 상한 없음 — 갱신 계약에만 적용." },
+      { icon: Landmark, title: "지자체 조례", content: "시·도는 조례로 5% 범위 안에서 증액 상한을 달리 정할 수 있음 (주택임대차보호법 제7조 ② 단서). 물건 소재지 시·도 조례 확인 필요." },
+      { icon: Scale, title: "초과 인상 시 효력", content: "5% 초과 합의도 초과분은 무효. 임차인은 초과분 반환 청구 가능. 임대인은 법적 책임 발생." },
     ],
     calculator: "cap",
   },
   {
     id: "convert",
-    icon: "💱",
+    icon: ArrowLeftRight,
     title: "전월세 전환율",
     law: "주택임대차보호법 제7조의2 · 상가건물 임대차보호법 제12조",
     badge: "법정 전환율",
@@ -109,16 +109,16 @@ const SECTIONS = [
       { id: "v2", q: `법정 전환율 상한(주택 연 ${LEGAL_CONVERSION_RATE}% · 상가 연 ${SHOP_CONVERSION_RATE}%)을 초과한 월세를 요구했나요?`, risk: "high" },
     ],
     guides: [
-      { icon: "📐", title: "전환율 계산식", content: `월세 = (전환 전세금) × 전환율 ÷ 12. 예(주택): 전세 1억 → 월세 = 1억 × ${LEGAL_CONVERSION_RATE}% ÷ 12 = 최대 ${fmtWon(calcConversion(10000, 0, LEGAL_CONVERSION_RATE))}` },
-      { icon: "📅", title: "현재 법정 전환율", content: `주택 연 ${LEGAL_CONVERSION_RATE}% — 연 10%와 "기준금리 + 2%p" 중 낮은 값(주택임대차보호법 제7조의2 · 시행령 제9조). 상가 연 ${SHOP_CONVERSION_RATE}% — 연 12%와 "기준금리 × 4.5배" 중 낮은 값(상가건물 임대차보호법 제12조 · 시행령 제5조). 한국은행 기준금리 ${BOK_BASE_RATE}%(${BOK_BASE_RATE_AS_OF} 기준)이며 기준금리가 바뀌면 달라집니다.` },
-      { icon: "🔄", title: "월세 → 전세 전환", content: "보증금 전환도 동일 비율 적용. 임차인 동의 없이 임대인이 일방 전환 불가." },
-      { icon: "⚠️", title: "초과 전환 시 제재", content: "법정 전환율 초과 월세 약정도 초과분 무효. 임차인은 초과 납부액 반환 청구 가능." },
+      { icon: Ruler, title: "전환율 계산식", content: `월세 = (전환 전세금) × 전환율 ÷ 12. 예(주택): 전세 1억 → 월세 = 1억 × ${LEGAL_CONVERSION_RATE}% ÷ 12 = 최대 ${fmtWon(calcConversion(10000, 0, LEGAL_CONVERSION_RATE))}` },
+      { icon: CalendarDays, title: "현재 법정 전환율", content: `주택 연 ${LEGAL_CONVERSION_RATE}% — 연 10%와 "기준금리 + 2%p" 중 낮은 값(주택임대차보호법 제7조의2 · 시행령 제9조). 상가 연 ${SHOP_CONVERSION_RATE}% — 연 12%와 "기준금리 × 4.5배" 중 낮은 값(상가건물 임대차보호법 제12조 · 시행령 제5조). 한국은행 기준금리 ${BOK_BASE_RATE}%(${BOK_BASE_RATE_AS_OF} 기준)이며 기준금리가 바뀌면 달라집니다.` },
+      { icon: RefreshCw, title: "월세 → 전세 전환", content: "보증금 전환도 동일 비율 적용. 임차인 동의 없이 임대인이 일방 전환 불가." },
+      { icon: AlertTriangle, title: "초과 전환 시 제재", content: "법정 전환율 초과 월세 약정도 초과분 무효. 임차인은 초과 납부액 반환 청구 가능." },
     ],
     calculator: "convert",
   },
   {
     id: "dispute",
-    icon: "⚔️",
+    icon: Gavel,
     title: "분쟁 대응 가이드",
     law: "주택임대차분쟁조정위원회",
     badge: "대응 매뉴얼",
@@ -131,10 +131,10 @@ const SECTIONS = [
       { id: "d4", q: "원상복구 의무 이행을 거부하고 있나요?", risk: "medium" },
     ],
     guides: [
-      { icon: "📨", title: "차임 연체 대응", content: "① 내용증명 발송 (연체 사실 통지) → ② 주택은 2기(상가는 3기) 연체 시 계약 해지 통보 → ③ 명도소송 또는 지급명령 신청." },
-      { icon: "🚪", title: "명도(퇴거) 절차", content: "계약 해지 통보 → 임차인 미이행 시 임대차분쟁조정위원회 조정 신청 또는 법원 명도소송. 임의 퇴거 강제는 불법." },
-      { icon: "🔧", title: "원상복구 분쟁", content: "입주 전 사진·영상 증거 확보가 핵심. 통상 마모는 임대인 부담, 임차인 과실 파손만 청구 가능. 분쟁조정위 활용." },
-      { icon: "🏛️", title: "빠른 분쟁 해결", content: "주택임대차분쟁조정위원회 조정 신청 가능 (수수료 소액, 소송 전 단계). 60일 이내 조정 완료. 법원 소송보다 빠르고 저렴." },
+      { icon: Mail, title: "차임 연체 대응", content: "① 내용증명 발송 (연체 사실 통지) → ② 주택은 2기(상가는 3기) 연체 시 계약 해지 통보 → ③ 명도소송 또는 지급명령 신청." },
+      { icon: DoorOpen, title: "명도(퇴거) 절차", content: "계약 해지 통보 → 임차인 미이행 시 임대차분쟁조정위원회 조정 신청 또는 법원 명도소송. 임의 퇴거 강제는 불법." },
+      { icon: Wrench, title: "원상복구 분쟁", content: "입주 전 사진·영상 증거 확보가 핵심. 통상 마모는 임대인 부담, 임차인 과실 파손만 청구 가능. 분쟁조정위 활용." },
+      { icon: Landmark, title: "빠른 분쟁 해결", content: "주택임대차분쟁조정위원회 조정 신청 가능 (수수료 소액, 소송 전 단계). 60일 이내 조정 완료. 법원 소송보다 빠르고 저렴." },
     ],
   },
 ];
@@ -269,14 +269,14 @@ function LeaseCheckContent() {
             </p>
           </div>
           <div style={{ background: "rgba(79,70,229,0.08)", border: "1px solid rgba(79,70,229,0.2)", borderRadius: 12, padding: "10px 16px", fontSize: 12, color: C.accent, fontWeight: 700, flexShrink: 0 }}>
-            📋 진단 후 대응 가이드 확인
+            진단 후 대응 가이드 확인
           </div>
         </div>
       </div>
 
       {/* 알림 배너 */}
       <div style={{ background: "rgba(232,150,10,0.07)", border: "1px solid rgba(232,150,10,0.2)", borderRadius: 12, padding: "12px 16px", marginBottom: 24, fontSize: 12, color: "#9a6500" }}>
-        ⚠️ 이 가이드는 참고용이며, 구체적 법적 판단은 반드시 변호사·법무사에게 문의하세요.
+        이 가이드는 참고용이며, 구체적 법적 판단은 반드시 변호사·법무사에게 문의하세요.
       </div>
 
       {/* 내 계약으로 확인 — 등록한 물건의 만료일로 갱신 통지 기간을 날짜로 보여 준다 */}
@@ -384,7 +384,7 @@ function LeaseCheckContent() {
             <div onClick={() => setDiagnosisExpanded(v => !v)}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", gap: 12, flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: 18 }}>📋</span>
+                <ClipboardList size={18} strokeWidth={1.8} style={{ flexShrink: 0 }} />
                 <div style={{ minWidth: 0 }}>
                   <p style={{ fontSize: diagnosisExpanded ? 18 : 15, fontWeight: 900, color: overallColor, lineHeight: 1.2 }}>{overallLabel}</p>
                   <p style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
@@ -435,15 +435,15 @@ function LeaseCheckContent() {
                   <div style={{ display: "flex", flexDirection: isWide ? "column" : "row", gap: 8, flexWrap: "wrap" }}>
                     <button onClick={() => router.push("/dashboard/certified")}
                       style={{ padding: "11px 18px", background: C.navy, color: "#fff", border: "none", borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "center" }}>
-                      📨 내용증명 작성
+                      내용증명 작성
                     </button>
                     <a href="https://www.hldcc.or.kr" target="_blank" rel="noopener noreferrer"
                       style={{ padding: "11px 18px", background: "rgba(15,165,115,0.1)", color: C.emerald, border: `1px solid ${C.emerald}40`, borderRadius: 10, fontSize: 13, fontWeight: 700, textDecoration: "none", textAlign: "center" }}>
-                      🏛️ 분쟁조정위 신청
+                      분쟁조정위 신청
                     </a>
                     <a href="https://www.klac.or.kr" target="_blank" rel="noopener noreferrer"
                       style={{ padding: "11px 18px", background: "rgba(79,70,229,0.08)", color: C.accent, border: `1px solid ${C.accent}40`, borderRadius: 10, fontSize: 13, fontWeight: 700, textDecoration: "none", textAlign: "center" }}>
-                      📞 무료 법률 상담 (132)
+                      무료 법률 상담 (132)
                     </a>
                   </div>
                 )}
@@ -466,7 +466,7 @@ function LeaseCheckContent() {
             <div onClick={() => toggle(section.id)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "18px 20px", cursor: "pointer", background: open ? "rgba(26,39,68,0.02)" : C.surface }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <div style={{ width: 42, height: 42, borderRadius: 12, background: `${section.badgeColor}15`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>
-                  {section.icon}
+                  <section.icon size={18} strokeWidth={1.8} />
                 </div>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
@@ -591,7 +591,7 @@ function LeaseCheckContent() {
                     {section.guides.map((g, i) => (
                       <div key={i} style={{ background: C.faint, borderRadius: 12, padding: "14px 16px", border: `1px solid ${C.border}` }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8 }}>
-                          <span style={{ fontSize: 16 }}>{g.icon}</span>
+                          <g.icon size={16} strokeWidth={1.8} style={{ flexShrink: 0 }} />
                           <span style={{ fontSize: 13, fontWeight: 700, color: C.navy }}>{g.title}</span>
                         </div>
                         <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.7 }}>{g.content}</p>
@@ -613,7 +613,7 @@ function LeaseCheckContent() {
           {[
             { name: "주택임대차분쟁조정위원회", desc: "분쟁 조정 (수수료 소액) · 60일 처리", url: "https://www.hldcc.or.kr" },
             { name: "대한법률구조공단", desc: "무료 법률 상담 · 132", url: "https://www.klac.or.kr" },
-            { name: "국토교통부 임대차 신고", desc: "전월세 신고 의무 (보증금 6000만↑)", url: "https://rtms.molit.go.kr" },
+            { name: "국토교통부 임대차 신고", desc: "전월세 신고 의무 (보증금 6,000만원 초과 또는 월세 30만원 초과)", url: "https://rtms.molit.go.kr" },
             { name: "전월세 신고제", desc: "계약일로부터 30일 이내 신고", url: "https://rtms.molit.go.kr" },
           ].map((item, i) => (
             <a key={i} href={item.url} target="_blank" rel="noopener noreferrer" style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "12px 14px", background: C.faint, borderRadius: 12, border: `1px solid ${C.border}`, textDecoration: "none" }}>
@@ -628,9 +628,9 @@ function LeaseCheckContent() {
       </div>
 
       {/* 내용증명 바로가기 */}
-      <div style={{ background: `linear-gradient(135deg,${C.navy},#2d4270)`, borderRadius: 16, padding: "20px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer" }} onClick={() => router.push("/dashboard/certified")}>
+      <div style={{ background: C.navy, borderRadius: 16, padding: "20px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer" }} onClick={() => router.push("/dashboard/certified")}>
         <div>
-          <p style={{ fontSize: 14, fontWeight: 800, color: "#fff", marginBottom: 4 }}>📨 내용증명 바로 작성하기</p>
+          <p style={{ fontSize: 14, fontWeight: 800, color: "#fff", marginBottom: 4 }}>내용증명 바로 작성하기</p>
           <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)" }}>분쟁 발생 시 법적 효력 있는 내용증명을 즉시 발송하세요</p>
         </div>
         <span style={{ fontSize: 22, color: "rgba(255,255,255,0.7)" }}>→</span>

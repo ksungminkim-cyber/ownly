@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Calculator, MessageCircle, DoorOpen, MapPin, TrendingUp, Activity, Landmark, BarChart3, Globe, Scale, ArrowLeftRight, Sparkles, Check } from "lucide-react";
+import { Calculator, MessageCircle, DoorOpen, MapPin, TrendingUp, Activity, Landmark, BarChart3, Globe, Scale, ArrowLeftRight, Sparkles, Check, FileText } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { PLANS, PAID_PLAN_ID } from "../lib/constants";
 import { track } from "../lib/track";
@@ -30,7 +30,7 @@ const GATES = {
     points: ["공실 시작일 기준 누적 손실 추정", "단계별 액션 플랜과 진행 기록", "네이버·직방·다방에 붙여넣을 매물 소개 문구"],
   },
   mapSearch: {
-    icon: MapPin, title: "주변 매물 조회",
+    icon: MapPin, title: "주변 실거래 조회",
     lead: "국토부 실거래로 내 물건 주변의 임대 시세를 조회합니다.",
     points: ["내 물건을 고르면 지역·유형 자동 설정", "내 물건 월세와 지역 평균 비교", "유형별 실거래 내역"],
     mine: ({ n }) => n > 0 ? `등록하신 물건 ${n}개를 골라 바로 비교할 수 있습니다.` : null,
@@ -46,9 +46,20 @@ const GATES = {
     points: ["최근 12개월 임대 거래량", "최근 3개월과 이전 3개월 비교", "공실률이 아니라 실제 신고된 거래량 기준"],
   },
   valuation: {
-    icon: Landmark, title: "물건 가치 평가",
+    icon: Landmark, title: "물건 가치 추정",
     lead: "국토부 실거래를 바탕으로 내 물건의 시가를 추정합니다 (참고용).",
     points: ["매매 평당가 기준 추정", "임대료로 역산하는 수익환원법", "임대 시세와 교차 확인"],
+  },
+  export: {
+    icon: FileText, title: "PDF 리포트 내보내기",
+    lead: "한 해 임대 수입과 지출을 정리한 보고서를 PDF 로 내려받거나 인쇄합니다.",
+    points: ["연간 수익 보고서 (월별 수금 · 물건별 합계)", "세무사 전달용 연간 리포트 (수입 · 필요경비)", "임대인 정보 자동 기입"],
+    mine: ({ n }) => n > 0 ? `등록하신 물건 ${n}개의 올해 기록이 그대로 보고서에 들어갑니다. 엑셀 내보내기는 무료로 쓸 수 있습니다.` : null,
+  },
+  calculator: {
+    icon: Calculator, title: "임대 계산기",
+    lead: "수익률, 갱신 때 올릴 수 있는 월세, 보증금 전환, 공실 손실을 한 화면에서 계산합니다.",
+    points: ["갱신 증액 한도 (5% 상한, 원 단위)", "보증금과 월세 전환 (법정 전환율 기준)", "공실 한 달이 연 수익률에 주는 영향"],
   },
   roi: {
     icon: BarChart3, title: "수익률 벤치마크",

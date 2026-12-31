@@ -122,6 +122,8 @@ BILLING_RENEWAL_TOKEN=...                     # 매월 자동결제 cron 인증�
 3. `/api/billing/kakao/subscription`  — 매월 자동 청구 (cron 또는 운영자 수동)
 4. `/api/billing/kakao/cancel` 또는 `/api/billing/cancel` — sid inactive + 구독 취소
 
+**첫 결제의 이용 기간**: 체험(trial)·해지 예약(cancelled)으로 남은 기간이 있으면 그 종료일부터 한 주기를 셉니다 (`src/lib/plan.js` 의 `firstPeriodBase` — 결제 화면 표시와 approve 저장이 같은 함수). 오늘부터 세면 체험 중 결제한 사람의 남은 체험 일수가 사라집니다.
+
 **프론트 흐름**: `dashboard/checkout/[planId]` → handlePay → ready → 카카오 인증 → `dashboard/checkout/success?pg_token=...` → approve
 
 **자동 청구 cron 설정 권장**: Supabase Edge Functions 또는 외부 스케줄러에서 매일 새벽 1회

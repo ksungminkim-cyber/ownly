@@ -43,7 +43,9 @@ async function fetchMolit(type, lawdCd, ym, errs) {
   const urlFor = (cd) => `${MOLIT_BASE}${path}?serviceKey=${encodeURIComponent(key)}&LAWD_CD=${cd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=300&_type=json`;
   // 오류 본문(한도 초과·키 오류·점검)을 "데이터 없음"과 구분 — src/lib/molitParse.js
   // 시 단위 코드(성남시 41130 등)는 구 단위로 풀어 조회·합산
-  const parts = await Promise.all(expandLawdCd(lawdCd).map(cd => fetchMolitRowsSafe(urlFor(cd), errs, `${type} ${ym}`)));
+  const local = []; // 시 단위는 구마다 한 번씩 부르므로, 요청(유형·월) 하나당 오류는 한 건으로만 센다
+  const parts = await Promise.all(expandLawdCd(lawdCd).map(cd => fetchMolitRowsSafe(urlFor(cd), local, `${type} ${ym}`)));
+  if (local.length) errs?.push(local[0]);
   return parts.flat();
 }
 
@@ -77,18 +79,23 @@ export async function POST(req) {
   const months = monthsBack(6);
 
   // 유형별 데이터 로딩 (병렬)
+  const errs = []; // 국토부 오류(한도 초과·키·점검) — 빈 배열로 삼키면 화면이 "표본 없음"으로 잘못 보여준다
   const tasks = [];
   for (const ym of months) {
     if (propTypes.includes("apt")) {
-      tasks.push(fetchMolit("apt_rent", lawdCd, ym).then(rows => ({ type: "apt", kind: "rent", ym, rows })));
-      tasks.push(fetchMolit("apt_trade", lawdCd, ym).then(rows => ({ type: "apt", kind: "trade", ym, rows })));
+      tasks.push(fetchMolit("apt_rent", lawdCd, ym, errs).then(rows => ({ type: "apt", kind: "rent", ym, rows })));
+      tasks.push(fetchMolit("apt_trade", lawdCd, ym, errs).then(rows => ({ type: "apt", kind: "trade", ym, rows })));
     }
     if (propTypes.includes("officetel")) {
-      tasks.push(fetchMolit("offi_rent", lawdCd, ym).then(rows => ({ type: "officetel", kind: "rent", ym, rows })));
-      tasks.push(fetchMolit("offi_trade", lawdCd, ym).then(rows => ({ type: "officetel", kind: "trade", ym, rows })));
+      tasks.push(fetchMolit("offi_rent", lawdCd, ym, errs).then(rows => ({ type: "officetel", kind: "rent", ym, rows })));
+      tasks.push(fetchMolit("offi_trade", lawdCd, ym, errs).then(rows => ({ type: "officetel", kind: "trade", ym, rows })));
     }
   }
   const chunks = await Promise.all(tasks);
+  // 절반 넘게 실패하면 평균·수익률이 일부 달 표본으로 왜곡되므로 통계를 내지 않고 오류로 돌려준다
+  if (errs.length > tasks.length / 2) {
+    return Response.json({ error: "국토부 실거래 조회에 실패했습니다. 잠시 후 다시 시도해주세요.", failed: errs.length, sample: errs[0] }, { status: 502 });
+  }
 
   // 유형별 합산
   const byType = {};
@@ -192,6 +199,7 @@ export async function POST(req) {
     lawdCd,
     period: { from: months[months.length - 1], to: months[0] },
     types: result,
+    failedRequests: errs.length,
     updatedAt: new Date().toISOString(),
   });
 }

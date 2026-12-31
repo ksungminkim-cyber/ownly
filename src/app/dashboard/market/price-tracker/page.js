@@ -160,7 +160,7 @@ function PriceTrackerContent() {
   return (
     <div style={{ padding: "28px 28px 80px", maxWidth: 920, margin: "0 auto", fontFamily: "'Pretendard','DM Sans',sans-serif" }}>
       <div style={{ marginBottom: 18 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>시세 트래커</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: 0 }}>지역 시세 추이</h1>
         <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>국토부 실거래가 기반 · 최근 12개월 추이 (당월 제외) · 거래 유형별 (전월세/매매)</p>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6, lineHeight: 1.6 }}>
           내 물건 지역의 12개월 흐름을 거래 유형별로 보고, 내 월세 평균과 나란히 비교합니다. 목록에 없는 지역은 <Link href="/sise" style={{ color: "var(--accent)", fontWeight: 700, textDecoration: "underline" }}>전국 시세</Link>에서 최근 3개월 요약을 볼 수 있습니다.

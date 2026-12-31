@@ -6,6 +6,7 @@ import { LEGAL_CONVERSION_RATE, BOK_BASE_RATE, BOK_BASE_RATE_AS_OF } from "../..
 import { renewalCapText } from "../../../../lib/rent";
 import { compareRentalIncomeTax, RENTAL_TAX_BASIS } from "../../../../lib/rentalIncomeTax";
 import { Calculator } from "lucide-react";
+import PlanGate from "../../../../components/PlanGate";
 
 const C = {
   navy:"#1a2744", purple:"#5b4fcf", emerald:"#0fa573",
@@ -95,7 +96,7 @@ function ScenarioBar({ calcType, state, onLoadProperty, onLoadScenario }) {
   const [name, setName] = useState("");
   return (
     <div style={{ background: C.faint, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 14px", marginBottom: 16, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-      <span style={{ fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.5px", textTransform: "uppercase" }}>🔗 연동</span>
+      <span style={{ fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.5px", textTransform: "uppercase" }}>연동</span>
       {tenants.length > 0 && (
         <select defaultValue="" onChange={e => { const t = tenants.find(x => String(x.id) === e.target.value); if (t) { onLoadProperty(t); e.target.value = ""; } }}
           style={{ padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: "#fff", fontSize: 12, fontWeight: 600, color: C.navy, cursor: "pointer" }}>
@@ -106,12 +107,12 @@ function ScenarioBar({ calcType, state, onLoadProperty, onLoadScenario }) {
       {scenarios.length > 0 && (
         <select defaultValue="" onChange={e => { const s = scenarios.find(x => String(x.id) === e.target.value); if (s) { onLoadScenario(s.data); e.target.value = ""; } }}
           style={{ padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: "#fff", fontSize: 12, fontWeight: 600, color: C.navy, cursor: "pointer" }}>
-          <option value="">📂 저장된 시나리오 ({scenarios.length}) ▾</option>
+          <option value="">저장된 시나리오 ({scenarios.length}) ▾</option>
           {scenarios.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       )}
       <button onClick={() => setShowSave(true)}
-        style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: C.navy, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>💾 현재 저장</button>
+        style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: C.navy, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>현재 저장</button>
       {scenarios.length > 0 && (
         <details style={{ fontSize: 11 }}>
           <summary style={{ cursor: "pointer", color: C.muted, fontWeight: 600 }}>관리</summary>
@@ -268,13 +269,13 @@ function ROICalc() {
         </div>
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
-        <div style={{ background:`linear-gradient(135deg,${roiColor}15,${roiColor}05)`, border:`2px solid ${roiColor}30`, borderRadius:20, padding:24, textAlign:"center" }}>
+        <div style={{ background:"var(--surface)", border:`1px solid ${roiColor}40`, borderRadius:20, padding:24, textAlign:"center" }}>
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:8 }}>실질 수익률</p>
           <p style={{ fontSize:52, fontWeight:900, color:roiColor, letterSpacing:"-2px", lineHeight:1 }}>{roi}<span style={{ fontSize:22 }}>%</span></p>
           <p style={{ fontSize:12, color:C.muted, marginTop:8 }}>표면 수익률 {grossRoi}%</p>
           <div style={{ marginTop:14, padding:"8px 14px", background:roiColor+"15", borderRadius:10 }}>
             <p style={{ fontSize:12, fontWeight:700, color:roiColor }}>
-              {roiNum >= 5 ? "✅ 우수한 수익률" : roiNum >= 3 ? "📊 평균 수익률" : "⚠️ 낮은 수익률"}
+              {roiNum >= 5 ? "우수한 수익률" : roiNum >= 3 ? "평균 수익률" : "낮은 수익률"}
             </p>
           </div>
         </div>
@@ -379,7 +380,7 @@ function RentIncreaseCalc() {
         </div>
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
-        <div style={{ background:"linear-gradient(135deg,rgba(26,39,68,0.06),rgba(26,39,68,0.02))", border:`2px solid rgba(26,39,68,0.15)`, borderRadius:20, padding:24 }}>
+        <div style={{ background:"var(--surface)", border:"1px solid var(--border)", borderRadius:20, padding:24 }}>
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:16 }}>{isShop ? "상가건물 임대차보호법 제11조 · 시행령 제4조" : "주택임대차보호법 제7조"} (증액 한도 5%)</p>
           <ResultRow label="현재 월세"   value={fmtWon(toWon(currentRent))} />
           <ResultRow label="5% 상한 인상액" value={"+"+fmtWon(maxIncrease)} color={C.amber} />
@@ -479,7 +480,7 @@ function DepositReturnCalc() {
         </div>
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
-        <div style={{ background:`linear-gradient(135deg,rgba(15,165,115,0.08),rgba(15,165,115,0.02))`, border:`2px solid rgba(15,165,115,0.2)`, borderRadius:20, padding:24 }}>
+        <div style={{ background:"var(--surface)", border:"1px solid rgba(15,165,115,0.3)", borderRadius:20, padding:24 }}>
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:8 }}>반환해야 할 보증금</p>
           <p style={{ fontSize:48, fontWeight:900, color:C.emerald, letterSpacing:"-2px", lineHeight:1 }}>
             {returnAmt.toLocaleString()}<span style={{ fontSize:20 }}>만원</span>
@@ -504,7 +505,7 @@ function DepositReturnCalc() {
           )}
         </div>
         <div style={{ background:"rgba(232,150,10,0.06)", border:"1px solid rgba(232,150,10,0.2)", borderRadius:14, padding:"14px 16px" }}>
-          <p style={{ fontSize:12, fontWeight:700, color:C.amber, marginBottom:6 }}>⚖️ 법적 기준</p>
+          <p style={{ fontSize:12, fontWeight:700, color:C.amber, marginBottom:6 }}>법적 기준</p>
           <p style={{ fontSize:12, color:C.muted, lineHeight:1.8 }}>
             • 보증금 반환 기한: 퇴거일로부터 즉시<br/>
             • 지연이자: 민법 법정이율 연 5%, 소송이 제기되면 소장 송달 다음 날부터 연 12%<br/>
@@ -581,7 +582,7 @@ function VacancyCalc() {
         </div>
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
-        <div style={{ background:`linear-gradient(135deg,rgba(232,68,90,0.08),rgba(232,68,90,0.02))`, border:`2px solid rgba(232,68,90,0.2)`, borderRadius:20, padding:24, textAlign:"center" }}>
+        <div style={{ background:"var(--surface)", border:"1px solid rgba(232,68,90,0.3)", borderRadius:20, padding:24, textAlign:"center" }}>
           <p style={{ fontSize:12, fontWeight:700, color:C.muted, letterSpacing:"1px", marginBottom:8 }}>예상 순 손실</p>
           <p style={{ fontSize:48, fontWeight:900, color:C.rose, letterSpacing:"-2px", lineHeight:1 }}>
             {netLoss.toLocaleString()}<span style={{ fontSize:20 }}>만원</span>
@@ -597,7 +598,7 @@ function VacancyCalc() {
           <ResultRow label="순 손실"           value={netLoss.toLocaleString()+"만원"} color={C.rose} bold separator />
         </div>
         <div style={{ background:"rgba(15,165,115,0.06)", border:"1px solid rgba(15,165,115,0.2)", borderRadius:14, padding:"14px 16px" }}>
-          <p style={{ fontSize:12, fontWeight:700, color:C.emerald, marginBottom:6 }}>💡 공실 최소화 전략</p>
+          <p style={{ fontSize:12, fontWeight:700, color:C.emerald, marginBottom:6 }}>공실 최소화 전략</p>
           <p style={{ fontSize:12, color:C.muted, lineHeight:1.8 }}>
             • 만료 90일 전 세입자에게 갱신 의향 확인<br/>
             • 직방·다방·네이버 동시 등록으로 노출 극대화<br/>
@@ -614,28 +615,7 @@ function VacancyCalc() {
 function CalculatorContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const { userPlan } = useApp();
   const [tab, setTab] = useState(params?.get("tab") || "roi");
-  const isPro = userPlan === "plus";
-
-  if (!isPro) {
-    return (
-      <div className="page-in page-padding" style={{ maxWidth:680, fontFamily:"'Pretendard','DM Sans',sans-serif" }}>
-        <button onClick={() => router.back()} style={{ background:"none", border:"none", color:C.muted, fontSize:13, fontWeight:600, cursor:"pointer", marginBottom:14, padding:0 }}>
-          ← 대시보드로
-        </button>
-        <div style={{ textAlign:"center", padding:"60px 20px" }}>
-          <div style={{ fontSize:56, marginBottom:20 }}>🔒</div>
-          <h1 style={{ fontSize:22, fontWeight:900, color:"var(--text)", marginBottom:10 }}>플러스 플랜 전용 기능</h1>
-          <p style={{ fontSize:14, color:C.muted, lineHeight:1.8, marginBottom:28 }}>수익률·임대료·보증금·공실 계산기는<br/>플러스 플랜 이상에서 이용 가능합니다.</p>
-          <button onClick={() => router.push("/dashboard/pricing")}
-            style={{ padding:"14px 32px", borderRadius:12, background:"linear-gradient(135deg,#4f46e5,#7c3aed)", color:"#fff", border:"none", fontWeight:800, fontSize:15, cursor:"pointer" }}>
-            플러스 업그레이드 →
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="page-in page-padding" style={{ maxWidth:960, fontFamily:"'Pretendard','DM Sans',sans-serif" }}>
@@ -679,7 +659,7 @@ function CalculatorContent() {
 export default function CalculatorPage() {
   return (
     <Suspense fallback={<div className="page-in page-padding" style={{ color:"#8a8a9a", fontSize:13 }}>불러오는 중...</div>}>
-      <CalculatorContent />
+      <PlanGate feature="roi" page="calculator"><CalculatorContent /></PlanGate>
     </Suspense>
   );
 }
